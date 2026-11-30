@@ -318,7 +318,7 @@ const VIEWS = {
       ${srvCard()}
       <section class="card"><h3>Sauvegarde</h3><p class="small muted">Tes devoirs, notes de cours, liens et notes ajoutées sont gardés dans ce navigateur. Exporte-les pour les transférer sur un autre appareil.</p>
         <div class="row"><button class="btn" id="r-exp">Exporter (JSON)</button><label class="btn" style="margin:0;color:var(--ink)">Importer<input type="file" id="r-imp" accept="application/json" hidden></label><button class="btn danger" id="r-reset">Tout effacer</button></div></section>
-      <section class="card"><h3>Données officielles</h3><p class="small">Programme : ${esc(D.prog.parcours)}.<br>Notes WebAurion : ${D.notes.notes.length} notes, mises à jour le ${esc(D.notes.extrait_le.split('-').reverse().join('/'))}.<br>Planning : ${D.planning.evenements.length} créneaux, du ${esc(shortDate(dt(D.planning.evenements[0].debut)))} au ${esc(shortDate(dt(D.planning.evenements.at(-1).debut)))}</p><p class="small muted">${SRV ? 'Mises à jour automatiquement par le serveur local.' : 'Lance <code>uv run serveur.py</code> pour les mettre à jour automatiquement.'}</p></section></div>
+      <section class="card"><h3>Données officielles</h3><p class="small">Programme : ${esc(D.prog.parcours)}.<br>Notes WebAurion : ${D.notes.notes.length} notes, mises à jour le ${esc(D.notes.extrait_le.split('-').reverse().join('/'))}.<br>Planning : ${D.planning.evenements.length ? `${D.planning.evenements.length} créneaux, du ${esc(shortDate(dt(D.planning.evenements[0].debut)))} au ${esc(shortDate(dt(D.planning.evenements.at(-1).debut)))}` : 'pas encore synchronisé'}</p><p class="small muted">${SRV ? 'Mises à jour automatiquement par le serveur local.' : 'Lance <code>uv run serveur.py</code> pour les mettre à jour automatiquement.'}</p></section></div>
       <h3 style="margin:24px 0 8px">Modules qui ne te concernent pas</h3><p class="small muted">Ils sont retirés des moyennes et des cours.</p>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:4px 16px">${mods.map(m => `<label class="row" style="color:var(--ink);margin:0;min-height:40px"><input type="checkbox" data-excl="${m.id}" ${U.exclus.includes(m.id) ? 'checked' : ''}> ${esc(m.sem)} · ${esc(m.nom)}</label>`).join('')}</div>`;
   }
@@ -359,7 +359,9 @@ function bindSrv(){
   view.querySelector('#s-int')?.addEventListener('change', async e => { await api('reglages', { intervalle_min: +e.target.value }); await etatServeur(); toast('Intervalle enregistré'); });
 }
 async function loadData(){
-  const [prog, notes, planning] = await Promise.all(['programme', 'notes', 'planning'].map(f => fetch(`data/${f}.json`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
+  // notes et planning sont produits par la synchro WebAurion : absents = pas encore synchronisé
+  const vide = { notes: { source: 'WebAurion', extrait_le: '—', notes: [] }, planning: { source: 'WebAurion', evenements: [] } };
+  const [prog, notes, planning] = await Promise.all(['programme', 'notes', 'planning'].map(f => fetch(`data/${f}.json`, { cache: 'no-store' }).then(r => { if (r.ok) return r.json(); if (vide[f]) return vide[f]; throw new Error(f); })));
   Object.assign(D, { prog, notes, planning });
 }
 async function poll(){
@@ -463,7 +465,7 @@ async function init(){
   try {
     await loadData();
   } catch(e) {
-    view.innerHTML = `<h2>Données introuvables</h2><p>Impossible de lire <code>data/${esc(e.message)}.json</code>.</p><p>Tes données (programme, notes, planning) ne sont pas dans le dépôt Git : copie tes fichiers <code>programme.json</code>, <code>notes.json</code> et <code>planning.json</code> dans le dossier <code>data/</code>. Pour essayer l'appli sans tes données, copie les fichiers <code>*.exemple.json</code> en retirant « .exemple ».</p><p class="muted">Ouvre aussi l'appli via un petit serveur web (voir README), pas en double-cliquant sur le fichier.</p>`;
+    view.innerHTML = `<h2>Données introuvables</h2><p>Impossible de lire <code>data/${esc(e.message)}.json</code>.</p><p>Le programme (UE, modules, coefficients) vient du règlement des études : il ne se récupère pas sur WebAurion et n'est pas dans le dépôt Git. Copie ton <code>programme.json</code> dans le dossier <code>data/</code>. Les notes et le planning, eux, sont générés par la synchronisation WebAurion.</p><p class="muted">Ouvre aussi l'appli via un petit serveur web (voir README), pas en double-cliquant sur le fichier.</p>`;
     return;
   }
   loadUser(); buildIndex(); await etatServeur();
