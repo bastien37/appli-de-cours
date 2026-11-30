@@ -121,7 +121,8 @@ function showEvent(ev){
 
 /* ---------- notes & moyennes ---------- */
 function grades(){
-  const off = D.notes.notes.map(n => ({ ...n, source: 'WebAurion' }));
+  U.rattach ||= {};
+  const off = D.notes.notes.filter(n => n.note != null).map(n => ({ ...n, module: n.module || U.rattach[n.code] || null, source: 'WebAurion' }));
   const mine = U.notes.filter(n => U.showSim || !n.simulee).map(n => ({ ...n, source: n.simulee ? 'Simulation' : 'Ajout perso' }));
   return [...off, ...mine];
 }
@@ -152,6 +153,14 @@ function yearStats(anneeId, G){
   const a = D.prog.annees.find(x => x.id === anneeId); let s = 0, c = 0, e = 0, et = 0;
   for (const sem of a.semestres) { const st = semStats(sem, G); s += st.sum; c += st.coef; e += st.ects; et += st.ectsTot; }
   return { avg: c ? s / c : null, ects: e, ectsTot: et };
+}
+
+function orphans(){
+  const list = grades().filter(g => g.source === 'WebAurion' && !g.module);
+  if (!list.length) return '';
+  const opts = IDX.sems.map(s => `<optgroup label="${s.id}">` + s.ues.flatMap(ue => ue.modules).map(m => `<option value="${m.id}">${esc(m.nom)}</option>`).join('') + '</optgroup>').join('');
+  return `<div class="card" style="margin-bottom:16px;border:1px solid var(--warn)"><h3>Nouvelles notes à rattacher</h3><p class="small muted">WebAurion a renvoyé des notes dont le code n'est pas encore relié à un module. Choisis le bon module, une fois pour toutes.</p>
+    ${list.map(g => `<div class="row" style="margin:8px 0"><div style="flex:2 1 260px"><b>${esc(g.libelle || g.code)}</b> · ${fmt(g.note)}<div class="small muted">${esc(g.code)}</div></div><select data-rattach="${esc(g.code)}" style="flex:1 1 220px"><option value="">Choisir le module…</option>${opts}</select></div>`).join('')}</div>`;
 }
 
 /* ---------- devoirs ---------- */
@@ -266,7 +275,7 @@ const VIEWS = {
         <div class="kpi"><b>${fmt(ys.avg)}</b><span>Moyenne de l'année ${esc(sem.annee)}</span></div>
       </div>
       <div class="row" style="margin-bottom:14px"><label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" id="show-sim" ${U.showSim ? 'checked' : ''}> Inclure mes notes simulées</label><span class="small muted">Le « + » ajoute une note réelle ou une simulation pour voir son effet.</span></div>
-      ${ues}
+      ${orphans()}${ues}
       <p class="small muted">Coefficients et ECTS : ${esc(D.prog.source)}. ${esc(D.prog.regles.validation)} Notes officielles extraites de WebAurion le ${esc(D.notes.extrait_le.split('-').reverse().join('/'))}.</p>`;
   },
 
@@ -306,13 +315,60 @@ const VIEWS = {
         <label for="r-moodle">Adresse de ton Moodle</label><input type="url" id="r-moodle" placeholder="https://moodle.…" value="${esc(U.moodle)}">
         <label for="r-wa">Adresse de WebAurion</label><input type="url" id="r-wa" value="${esc(U.webaurion)}">
         <div class="row" style="margin-top:12px"><button class="btn primary" id="r-save">Enregistrer</button>${safeUrl(U.webaurion) ? `<a class="btn" href="${esc(safeUrl(U.webaurion))}" target="_blank" rel="noopener">Ouvrir WebAurion</a>` : ''}${safeUrl(U.moodle) ? `<a class="btn" href="${esc(safeUrl(U.moodle))}" target="_blank" rel="noopener">Ouvrir Moodle</a>` : ''}</div></section>
+      ${srvCard()}
       <section class="card"><h3>Sauvegarde</h3><p class="small muted">Tes devoirs, notes de cours, liens et notes ajoutées sont gardés dans ce navigateur. Exporte-les pour les transférer sur un autre appareil.</p>
         <div class="row"><button class="btn" id="r-exp">Exporter (JSON)</button><label class="btn" style="margin:0;color:var(--ink)">Importer<input type="file" id="r-imp" accept="application/json" hidden></label><button class="btn danger" id="r-reset">Tout effacer</button></div></section>
-      <section class="card"><h3>Données officielles</h3><p class="small">Programme : ${esc(D.prog.parcours)}.<br>Notes WebAurion : ${D.notes.notes.length} notes, extraites le ${esc(D.notes.extrait_le.split('-').reverse().join('/'))}.<br>Planning : ${D.planning.evenements.length} créneaux, du ${esc(shortDate(dt(D.planning.evenements[0].debut)))} au ${esc(shortDate(dt(D.planning.evenements.at(-1).debut)))}.</p><p class="small muted">Pour les mettre à jour, voir le README du dépôt.</p></section></div>
+      <section class="card"><h3>Données officielles</h3><p class="small">Programme : ${esc(D.prog.parcours)}.<br>Notes WebAurion : ${D.notes.notes.length} notes, mises à jour le ${esc(D.notes.extrait_le.split('-').reverse().join('/'))}.<br>Planning : ${D.planning.evenements.length} créneaux, du ${esc(shortDate(dt(D.planning.evenements[0].debut)))} au ${esc(shortDate(dt(D.planning.evenements.at(-1).debut)))}</p><p class="small muted">${SRV ? 'Mises à jour automatiquement par le serveur local.' : 'Lance <code>serveur.py</code> pour les mettre à jour automatiquement.'}</p></section></div>
       <h3 style="margin:24px 0 8px">Modules qui ne te concernent pas</h3><p class="small muted">Ils sont retirés des moyennes et des cours.</p>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:4px 16px">${mods.map(m => `<label class="row" style="color:var(--ink);margin:0;min-height:40px"><input type="checkbox" data-excl="${m.id}" ${U.exclus.includes(m.id) ? 'checked' : ''}> ${esc(m.sem)} · ${esc(m.nom)}</label>`).join('')}</div>`;
   }
 };
+
+/* ---------- serveur de synchronisation ---------- */
+let SRV = null;
+async function etatServeur(){ try { const r = await fetch('api/etat', { cache: 'no-store' }); SRV = r.ok ? await r.json() : null; } catch(e) { SRV = null; } return SRV; }
+async function api(path, body){ const r = await fetch('api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); return r.json(); }
+function srvCard(){
+  if (!SRV) return `<section class="card"><h3>Synchronisation WebAurion</h3><p class="small">Pour que l'appli récupère seule tes notes et ton planning, lance-la avec le serveur local :</p><pre class="small" style="background:var(--bg);padding:8px 10px;border-radius:8px">python3 serveur.py</pre><p class="small muted">Puis ouvre http://localhost:8000. Tes identifiants restent sur ton ordinateur.</p></section>`;
+  const quand = SRV.derniere ? new Date(SRV.derniere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
+  const etat = SRV.en_cours ? '<span class="chip">Synchronisation…</span>' : SRV.succes === true ? '<span class="chip ok">OK</span>' : SRV.succes === false ? '<span class="chip red">Échec</span>' : '<span class="chip grey">—</span>';
+  return `<section class="card"><h3>Synchronisation WebAurion</h3>
+    ${SRV.identifiant ? `<p class="small">Connecté en tant que <b>${esc(SRV.identifiant)}</b> · identifiants dans ${SRV.stockage === 'trousseau' ? 'le trousseau du système' : 'un fichier protégé de ta session'}.</p>` : '<p class="small">Saisis tes identifiants WebAurion. Ils sont vérifiés, puis gardés <b>uniquement sur cet ordinateur</b>, jamais dans le dépôt Git.</p>'}
+    <form id="s-form" autocomplete="on"><label for="s-id">Identifiant</label><input type="text" id="s-id" autocomplete="username" value="${esc(SRV.identifiant || '')}" required>
+    <label for="s-pw">Mot de passe</label><input type="password" id="s-pw" autocomplete="current-password" placeholder="${SRV.identifiant ? 'Laisser vide pour garder l\'actuel' : ''}" ${SRV.identifiant ? '' : 'required'}>
+    <div class="row" style="margin-top:10px"><button class="btn primary">${SRV.identifiant ? 'Mettre à jour' : 'Se connecter'}</button>${SRV.identifiant ? '<button type="button" class="btn danger" id="s-forget">Oublier</button>' : ''}</div></form>
+    ${SRV.identifiant ? `<div class="row" style="margin-top:14px">${etat}<span class="small">Dernière synchro : ${esc(quand)}</span></div><p class="small muted" style="margin:6px 0">${esc(SRV.message || '')}</p>
+    <div class="row"><label for="s-int" style="margin:0">Toutes les</label><select id="s-int" style="width:auto">${[30, 60, 120, 240, 480, 1440].map(m => `<option value="${m}" ${SRV.intervalle_min === m ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select><button type="button" class="btn" id="s-now" ${SRV.en_cours ? 'disabled' : ''}>Synchroniser maintenant</button></div>` : ''}
+  </section>`;
+}
+function bindSrv(){
+  const f = view.querySelector('#s-form'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const id = f.querySelector('#s-id').value.trim(), pw = f.querySelector('#s-pw').value;
+    if (!pw) return toast('Saisis le mot de passe');
+    const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Vérification…';
+    const r = await api('identifiants', { identifiant: id, mot_de_passe: pw }).catch(() => ({ ok: false, message: 'Serveur injoignable' }));
+    f.querySelector('#s-pw').value = '';
+    toast(r.message); await etatServeur(); render();
+  };
+  view.querySelector('#s-forget')?.addEventListener('click', async () => { await api('oublier'); await etatServeur(); toast('Identifiants effacés'); render(); });
+  view.querySelector('#s-now')?.addEventListener('click', async () => { await api('synchroniser'); toast('Synchronisation lancée'); setTimeout(poll, 1500); });
+  view.querySelector('#s-int')?.addEventListener('change', async e => { await api('reglages', { intervalle_min: +e.target.value }); await etatServeur(); toast('Intervalle enregistré'); });
+}
+async function loadData(){
+  const [prog, notes, planning] = await Promise.all(['programme', 'notes', 'planning'].map(f => fetch(`data/${f}.json`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
+  Object.assign(D, { prog, notes, planning });
+}
+async function poll(){
+  const before = SRV?.derniere, wasRunning = SRV?.en_cours;
+  await etatServeur();
+  if (!SRV) return;
+  const typing = document.activeElement?.matches?.('input,textarea,select');
+  if ((SRV.derniere !== before && SRV.succes) ) { try { await loadData(); buildIndex(); } catch(e) {} if (modal.hidden && !typing) { render(); toast('Données WebAurion mises à jour'); } }
+  else if (route() === 'reglages' && modal.hidden && !typing && (wasRunning !== SRV.en_cours)) render();
+  if (SRV.en_cours) setTimeout(poll, 3000);
+}
 
 /* ---------- fiche cours ---------- */
 function showCourse(id){
@@ -386,12 +442,14 @@ function render(){
   view.querySelectorAll('[data-sem]').forEach(b => b.onclick = () => { U.noteSem = b.dataset.sem; save(); render(); });
   view.querySelectorAll('[data-csem]').forEach(b => b.onclick = () => { U.courseSem = b.dataset.csem; save(); render(); });
   $('#show-sim')?.addEventListener('change', e => { U.showSim = e.target.checked; save(); render(); });
+  view.querySelectorAll('[data-rattach]').forEach(sel => sel.onchange = () => { if (!sel.value) return; U.rattach[sel.dataset.rattach] = sel.value; save(); toast('Note rattachée'); render(); });
   view.querySelectorAll('[data-addnote]').forEach(b => b.onclick = () => noteForm(b.dataset.addnote));
   view.querySelectorAll('[data-delnote]').forEach(a => a.onclick = e => { e.preventDefault(); U.notes = U.notes.filter(n => n.id !== a.dataset.delnote); save(); render(); });
   $('#new-task')?.addEventListener('click', () => taskForm());
   $('#imp-ex')?.addEventListener('click', importExams);
   view.querySelectorAll('[data-course]').forEach(b => b.onclick = () => showCourse(b.dataset.course));
   view.querySelectorAll('[data-excl]').forEach(c => c.onchange = () => { U.exclus = c.checked ? [...U.exclus, c.dataset.excl] : U.exclus.filter(x => x !== c.dataset.excl); save(); });
+  bindSrv();
   $('#r-save')?.addEventListener('click', () => { const m = $('#r-moodle').value.trim(), w = $('#r-wa').value.trim(); if ((m && !safeUrl(m)) || (w && !safeUrl(w))) return toast('Les adresses doivent commencer par https://'); U.moodle = m; U.webaurion = w; save(); toast('Enregistré'); render(); });
   $('#r-exp')?.addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(U, null, 1)], { type: 'application/json' })); a.download = `carnet-cours-${iso(new Date())}.json`; a.click(); URL.revokeObjectURL(a.href); });
   $('#r-imp')?.addEventListener('change', async e => { try { const u = JSON.parse(await e.target.files[0].text()); if (typeof u !== 'object' || !Array.isArray(u.taches)) throw 0; loadUserFrom(u); save(); toast('Import réussi'); render(); } catch(_) { toast('Fichier invalide'); } });
@@ -401,17 +459,17 @@ function loadUserFrom(u){ try { localStorage.setItem(KEY, JSON.stringify(u)); } 
 
 async function init(){
   try {
-    const [prog, notes, planning] = await Promise.all(['programme', 'notes', 'planning'].map(f => fetch(`data/${f}.json`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
-    Object.assign(D, { prog, notes, planning });
+    await loadData();
   } catch(e) {
     view.innerHTML = `<h2>Données introuvables</h2><p>Impossible de lire <code>data/${esc(e.message)}.json</code>.</p><p>Tes données (programme, notes, planning) ne sont pas dans le dépôt Git : copie tes fichiers <code>programme.json</code>, <code>notes.json</code> et <code>planning.json</code> dans le dossier <code>data/</code>. Pour essayer l'appli sans tes données, copie les fichiers <code>*.exemple.json</code> en retirant « .exemple ».</p><p class="muted">Ouvre aussi l'appli via un petit serveur web (voir README), pas en double-cliquant sur le fichier.</p>`;
     return;
   }
-  loadUser(); buildIndex();
+  loadUser(); buildIndex(); await etatServeur();
   document.getElementById('sub').textContent = `${D.prog.parcours} · ${currentSem().anneeLabel}`;
   render();
   addEventListener('hashchange', () => { modal.hidden = true; mbody.innerHTML = ''; render(); });
   setInterval(() => { if (modal.hidden && ['aujourdhui', 'planning'].includes(route())) render(); }, 60000);
+  setInterval(poll, 60000);
 }
 init();
 }

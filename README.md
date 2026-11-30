@@ -10,14 +10,22 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 
 ## Lancer l'appli
 
-L'appli est statique, sans dépendance ni compilation. Il faut juste la servir en HTTP, car un double-clic sur `index.html` bloque la lecture des fichiers `data/` :
-
 ```bash
-python3 -m http.server 8000
+python3 serveur.py
 # puis ouvrir http://localhost:8000
 ```
 
-Elle peut aussi tourner sur un Raspberry Pi (nginx ou le même serveur Python). GitHub Pages ne fonctionne avec un dépôt privé qu'avec un compte GitHub payant.
+Le serveur local sert l'appli **et** synchronise WebAurion tout seul :
+
+1. Dans **Réglages › Synchronisation WebAurion**, saisis ton identifiant et ton mot de passe WebAurion. Le serveur teste la connexion avant d'enregistrer quoi que ce soit.
+2. Il récupère ensuite ton planning (3 semaines en arrière, 10 mois en avant) et toutes tes notes, puis recommence à l'intervalle choisi (2 h par défaut, 30 min minimum). L'appli ouverte se met à jour d'elle-même.
+3. Une note dont le code WebAurion n'est pas encore relié à un module apparaît en haut de l'onglet **Notes**, pour que tu la rattaches une fois.
+
+**Où vont les identifiants ?** Jamais dans le dépôt. Si le module `keyring` est installé (`pip install keyring`), ils vont dans le trousseau du système (Trousseau macOS, Gestionnaire d'identifiants Windows, Secret Service sous Linux). Sinon, ils sont dans `~/.config/carnet-cours/identifiants.json`, lisible par ton seul compte (droits 600). **Réglages › Oublier** les efface.
+
+**Sécurité.** Par défaut, le serveur n'écoute que sur ta machine (`127.0.0.1`). `--hote 0.0.0.0` l'ouvre au réseau local, par exemple sur un Raspberry Pi : n'importe qui sur ce réseau pourra alors voir tes notes. Ne fais pas ça sur un Wi-Fi partagé.
+
+Sans synchronisation, `python3 -m http.server 8000` suffit pour servir l'appli avec les fichiers `data/` existants.
 
 ## Données
 
@@ -37,7 +45,7 @@ for f in data/*.exemple.json; do cp "$f" "${f/.exemple/}"; done
 
 Les données perso saisies dans l'appli (devoirs, notes de cours, liens, notes simulées) restent dans le navigateur (`localStorage`) ; **Réglages › Exporter / Importer** permet de les transférer.
 
-### Mettre à jour le planning
+### Import manuel du planning
 
 `scripts/tsv_vers_planning.py` convertit un export tabulé du planning (début, fin, salle, code, détail, intervenant, description) en `data/planning.json` :
 
@@ -47,7 +55,7 @@ python3 scripts/tsv_vers_planning.py planning.tsv
 
 ### Rattacher un code WebAurion à un module
 
-Chaque module de `data/programme.json` peut avoir une liste `aurion` de codes de cours (ex. `"aurion": ["OTI"]`). Le planning s'en sert pour relier une séance à sa fiche de cours. Si le code est sur l'UE plutôt que sur un module, les séances vont au premier module de l'UE.
+Chaque module de `data/programme.json` peut avoir une liste `aurion` de codes de cours (ex. `"aurion": ["OTI"]`), utilisée par le planning, et une liste `notes_aurion` de codes de notes (ex. `"CL_25_1A_PA_CO_STATS"`), utilisée par la synchronisation des notes. Si le code est sur l'UE plutôt que sur un module, les séances vont au premier module de l'UE.
 
 ## Points à vérifier
 

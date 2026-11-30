@@ -40,7 +40,7 @@ button{cursor:pointer}
 .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
 .btn.ghost{border-color:transparent;background:transparent}
 .btn.danger{color:var(--red)}
-input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=url],select,textarea{
+input[type=text],input[type=password],input[type=number],input[type=date],input[type=datetime-local],input[type=url],select,textarea{
   border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
 textarea{min-height:180px;resize:vertical;line-height:1.5}
 label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
