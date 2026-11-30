@@ -1,13 +1,19 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["keyring>=25"]
+# ///
 """Serveur local du Carnet de cours : sert l'appli et synchronise WebAurion à intervalle régulier.
 
-    python3 serveur.py                 # http://localhost:8000, accessible seulement depuis cet ordinateur
-    python3 serveur.py --port 8080
-    python3 serveur.py --hote 0.0.0.0  # accessible depuis le réseau local (ex. Raspberry Pi) — voir README
-    python3 serveur.py --ouvrir        # ouvre aussi le navigateur (utilisé par « Carnet de cours.bat »)
+    uv run serveur.py                  # http://localhost:8000, accessible seulement depuis cet ordinateur
+    uv run serveur.py --port 8080
+    uv run serveur.py --hote 0.0.0.0   # accessible depuis le réseau local (ex. Raspberry Pi) — voir README
+    uv run serveur.py --ouvrir         # ouvre aussi le navigateur (utilisé par le raccourci)
 
-Les identifiants saisis dans l'appli sont stockés hors du dépôt : dans le trousseau du système si le
-module `keyring` est installé, sinon dans ~/.config/carnet-cours/identifiants.json (lisible par toi seul).
+uv installe tout seul Python et la dépendance `keyring` (déclarées ci-dessus, PEP 723).
+
+Les identifiants saisis dans l'appli sont stockés hors du dépôt : dans le trousseau du système
+(Gestionnaire d'identifiants Windows, via `keyring`), sinon dans ~/.config/carnet-cours/identifiants.json (lisible par toi seul).
 """
 from __future__ import annotations
 

@@ -1,9 +1,15 @@
 @echo off
-rem Lance le Carnet de cours sans fenetre de console et ouvre l'appli dans le navigateur.
-rem Double-clic : demarre le serveur (ou ouvre juste l'appli s'il tourne deja).
+rem Lance le Carnet de cours avec uv, sans fenetre de console, et ouvre l'appli dans le navigateur.
+rem Si le serveur tourne deja, un double-clic ouvre simplement l'appli.
 cd /d "%~dp0"
-where pyw >nul 2>nul && (start "" pyw -3 serveur.py --ouvrir & exit /b)
-where pythonw >nul 2>nul && (start "" pythonw serveur.py --ouvrir & exit /b)
-echo Python est introuvable. Installe-le depuis https://www.python.org/downloads/
-echo (coche "Add python.exe to PATH" pendant l'installation), puis relance ce fichier.
+set "UVW=uvw"
+where uvw >nul 2>nul || set "UVW=%USERPROFILE%\.local\bin\uvw.exe"
+if exist "%UVW%" goto lancer
+where uvw >nul 2>nul && goto lancer
+echo uv est introuvable. Pour l'installer, ouvre PowerShell et tape :
+echo   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 ^| iex"
+echo puis relance ce fichier.
 pause
+exit /b 1
+:lancer
+start "" "%UVW%" run --gui-script serveur.py --ouvrir

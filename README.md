@@ -10,19 +10,22 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 
 ## Lancer en un clic (Windows)
 
-1. Installe Python depuis [python.org](https://www.python.org/downloads/) en cochant **Add python.exe to PATH**, puis, dans un terminal : `pip install keyring` (pour ranger tes identifiants dans le Gestionnaire d'identifiants Windows).
-2. Fais un clic droit sur **`installer_raccourci.ps1`**, puis **Exécuter avec PowerShell**. Le script crée l'icône **Carnet de cours** sur le Bureau et propose aussi de lancer l'appli au démarrage de Windows.
-3. Double-clique sur l'icône. Le serveur démarre en arrière-plan, sans fenêtre, et l'appli s'ouvre dans ton navigateur. Si le serveur tourne déjà, un double-clic ouvre simplement l'appli.
+Tout passe par [uv](https://docs.astral.sh/uv/). Il installe lui-même Python et la dépendance `keyring`, déclarée en tête de `serveur.py` (PEP 723). Pas besoin d'installer Python ni de lancer `pip`.
 
-Le serveur continue à synchroniser quand l'onglet est fermé. Pour l'arrêter : **Réglages › Arrêter le serveur**. Son journal se trouve dans `%USERPROFILE%\.config\carnet-cours\serveur.log`.
+1. Installe uv, une seule fois, dans PowerShell :
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+2. Fais un clic droit sur **`installer_raccourci.ps1`**, puis **Exécuter avec PowerShell**. Le script prépare l'environnement (`uv sync --script`) et crée l'icône **Carnet de cours** sur le Bureau. Il propose aussi de lancer l'appli au démarrage de Windows. Le raccourci appelle `uvw run --gui-script serveur.py --ouvrir`, c'est-à-dire uv sans fenêtre de console.
+3. Double-clique sur l'icône. Le serveur démarre en arrière-plan et l'appli s'ouvre dans le navigateur. Si le serveur tourne déjà, un double-clic ouvre simplement l'appli.
 
-Sans raccourci, un double-clic sur **`Carnet de cours.bat`** fait la même chose.
+Pour arrêter le serveur : **Réglages › Arrêter le serveur**. Son journal se trouve dans `%USERPROFILE%\.config\carnet-cours\serveur.log`. Sans raccourci, un double-clic sur **`Carnet de cours.bat`** fait la même chose.
 
 ## Lancer en ligne de commande
 
 ```bash
-python3 serveur.py
-# puis ouvrir http://localhost:8000
+uv run serveur.py            # puis ouvrir http://localhost:8000
+uv run serveur.py --ouvrir   # ouvre aussi le navigateur
 ```
 
 Le serveur local sert l'appli **et** synchronise WebAurion tout seul :
@@ -31,11 +34,11 @@ Le serveur local sert l'appli **et** synchronise WebAurion tout seul :
 2. Il récupère ensuite ton planning (3 semaines en arrière, 10 mois en avant) et toutes tes notes, puis recommence à l'intervalle choisi (2 h par défaut, 30 min minimum). L'appli ouverte se met à jour d'elle-même.
 3. Une note dont le code WebAurion n'est pas encore relié à un module apparaît en haut de l'onglet **Notes**, pour que tu la rattaches une fois.
 
-**Où vont les identifiants ?** Jamais dans le dépôt. Si le module `keyring` est installé (`pip install keyring`), ils vont dans le trousseau du système (Trousseau macOS, Gestionnaire d'identifiants Windows, Secret Service sous Linux). Sinon, ils sont dans `~/.config/carnet-cours/identifiants.json`, lisible par ton seul compte (droits 600). **Réglages › Oublier** les efface.
+**Où vont les identifiants ?** Jamais dans le dépôt. Ils vont dans le trousseau du système via `keyring` : Gestionnaire d'identifiants sous Windows, Trousseau sous macOS, Secret Service sous Linux. Si le trousseau n'est pas disponible, ils sont dans `~/.config/carnet-cours/identifiants.json`, lisible par ton seul compte (droits 600). **Réglages › Oublier** les efface.
 
 **Sécurité.** Par défaut, le serveur n'écoute que sur ta machine (`127.0.0.1`). `--hote 0.0.0.0` l'ouvre au réseau local, par exemple sur un Raspberry Pi : n'importe qui sur ce réseau pourra alors voir tes notes. Ne fais pas ça sur un Wi-Fi partagé.
 
-Sans synchronisation, `python3 -m http.server 8000` suffit pour servir l'appli avec les fichiers `data/` existants.
+Sans synchronisation, `uv run -m http.server 8000` suffit pour servir l'appli avec les fichiers `data/` existants.
 
 ## Données
 
@@ -60,7 +63,7 @@ Les données perso saisies dans l'appli (devoirs, notes de cours, liens, notes s
 `scripts/tsv_vers_planning.py` convertit un export tabulé du planning (début, fin, salle, code, détail, intervenant, description) en `data/planning.json` :
 
 ```bash
-python3 scripts/tsv_vers_planning.py planning.tsv
+uv run scripts/tsv_vers_planning.py planning.tsv
 ```
 
 ### Rattacher un code WebAurion à un module
