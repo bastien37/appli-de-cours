@@ -1,0 +1,16 @@
+{
+  "name": "Carnet de cours",
+  "short_name": "Carnet",
+  "description": "Planning, notes, devoirs et cours de l'EAE",
+  "lang": "fr",
+  "start_url": "./#aujourdhui",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0055a4",
+  "icons": [
+    {"src": "icons/icone-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icone-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icone-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

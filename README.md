@@ -6,7 +6,10 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 - **Planning** : vue semaine extraite de WebAurion, avec les contrôles en rouge et des créneaux perso.
 - **Notes** : moyennes par module, UE, pilier et semestre, avec les coefficients et les ECTS du règlement des études. Pour une UE en cours, l'appli indique la moyenne qu'il faut sur les modules restants pour la valider. On peut aussi ajouter des notes simulées pour voir leur effet.
 - **Devoirs** : échéances, examens et import des contrôles du planning en un clic.
-- **Cours** : une fiche par module, avec le lien Moodle, les prises de notes, les supports et les prochaines séances.
+- **Cours** : une fiche par module, avec le cours Moodle correspondant, ses documents, tes prises de notes, les prochaines séances et un **dossier de révision** à télécharger.
+- **Nouveautés et alertes** : nouvelle note, contrôle ajouté, créneau ou salle modifiés, nouveau document ou devoir Moodle. Tu les vois dans l'appli, en notification Windows et, si tu veux, sur ton téléphone (ntfy).
+- **Révisions proposées** : avant chaque contrôle des trois semaines à venir, des séances sont placées dans tes TPA libres (ou en soirée), plus nombreuses pour les gros coefficients.
+- **Installable** (PWA) : depuis le navigateur, « Installer l'application ». Elle s'ouvre ensuite hors ligne avec les dernières données reçues.
 
 ## Lancer en un clic (Windows)
 
@@ -34,6 +37,20 @@ Le serveur local sert l'appli **et** synchronise WebAurion tout seul :
 2. Il récupère ensuite ton planning (3 semaines en arrière, 10 mois en avant) et toutes tes notes, puis recommence à l'intervalle choisi (2 h par défaut, 30 min minimum). L'appli ouverte se met à jour d'elle-même.
 3. Une note dont le code WebAurion n'est pas encore relié à un module apparaît en haut de l'onglet **Notes**, pour que tu la rattaches une fois.
 
+### Moodle
+
+La connexion Moodle de l'école passe par Microsoft. Le serveur ne peut donc pas utiliser ton mot de passe : il utilise un **jeton**, comme l'appli mobile Moodle.
+
+1. **Réglages › Moodle › Connecter Moodle** ouvre la page de connexion de l'école.
+2. Après la connexion, Moodle renvoie vers un lien `moodlemobile://`. `installer_raccourci.ps1` a relié ce lien au Carnet : accepte l'ouverture, et le jeton est enregistré.
+3. Le jeton expire au bout de quelques jours. L'appli te prévient, et **Renouveler le jeton** refait l'étape 1 en un clic.
+
+Une fois connecté, le serveur récupère tes cours, leurs documents et les échéances (devoirs, tests). En secours, tu peux coller le lien d'export du calendrier Moodle (Calendrier › Exporter), qui n'expire pas. Il sert pour les échéances quand le jeton a expiré.
+
+### Fiches de révision
+
+Dans la fiche d'un cours, **Télécharger le dossier de révision** produit un zip. Il contient les supports Moodle du cours, tes notes de cours et un `CONSIGNE.md` avec le message à donner à Claude, qui en tire une fiche de révision et un quiz corrigé.
+
 **Où vont les identifiants ?** Jamais dans le dépôt. Ils vont dans le trousseau du système via `keyring` : Gestionnaire d'identifiants sous Windows, Trousseau sous macOS, Secret Service sous Linux. Si le trousseau n'est pas disponible, ils sont dans `~/.config/carnet-cours/identifiants.json`, lisible par ton seul compte (droits 600). **Réglages › Oublier** les efface.
 
 **Sécurité.** Par défaut, le serveur n'écoute que sur ta machine (`127.0.0.1`). `--hote 0.0.0.0` l'ouvre au réseau local, par exemple sur un Raspberry Pi : n'importe qui sur ce réseau pourra alors voir tes notes. Ne fais pas ça sur un Wi-Fi partagé.
@@ -56,7 +73,9 @@ Les fichiers `data/*.exemple.json` montrent le format attendu. Pour tester sans 
 for f in data/*.exemple.json; do cp "$f" "${f/.exemple/}"; done
 ```
 
-Les données perso saisies dans l'appli (devoirs, notes de cours, liens, notes simulées) restent dans le navigateur (`localStorage`) ; **Réglages › Exporter / Importer** permet de les transférer.
+Les données perso saisies dans l'appli (devoirs, notes de cours, liens, notes simulées) sont gardées dans le navigateur. Avec le serveur, elles sont aussi enregistrées dans `data/perso.json`, avec 30 jours de sauvegardes quotidiennes dans `~/.config/carnet-cours/sauvegardes/`. **Réglages › Exporter / Importer** reste disponible.
+
+Fichiers produits par la synchro, tous ignorés par Git : `notes.json`, `planning.json`, `moodle.json`, `alertes.json`, `perso.json` et `moodle_fichiers/` (le cache des supports).
 
 ### Import manuel du planning
 
@@ -76,3 +95,11 @@ Chaque module de `data/programme.json` peut avoir une liste `aurion` de codes de
 - Le planning ne distingue pas les deux modules de l'UE 5-9 (code `ESYSEMB`).
 - Le module « Vol à voile » (S6) est réservé aux PN. Il est exclu par défaut et peut être réactivé dans **Réglages**.
 - Le Grand oral (UE 6.9) est en refonte dans le règlement 2025-2026 : il n'a pas encore de coefficient.
+
+## Tests
+
+```bash
+uv run --with pytest --with keyring python -m pytest -q tests
+```
+
+Les tests utilisent des pages WebAurion et Moodle factices, sans réseau ni données réelles. Ils couvrent le décodage des pages, la détection des nouveautés, le jeton Moodle, la sécurité du serveur (origine, fichiers interdits, mot de passe jamais renvoyé) et la sauvegarde des données perso. Si l'école modifie WebAurion, la synchro affiche un message explicite. Après trois échecs d'affilée, une alerte prévient.

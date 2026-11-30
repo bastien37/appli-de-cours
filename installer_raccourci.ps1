@@ -19,6 +19,21 @@ Push-Location $ici
 & ($uvw -replace 'uvw\.exe$', 'uv.exe') sync --script serveur.py
 Pop-Location
 
+# Lien moodlemobile:// : renvoie le jeton Moodle au Carnet après la connexion Microsoft
+$cle = "HKCU:\Software\Classes\moodlemobile"
+$cmd = "`"$uvw`" run --gui-script `"$ici\serveur.py`" --jeton `"%1`""
+$actuel = (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\moodlemobile\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+if ($actuel -and $actuel -notmatch 'serveur\.py') {
+  Write-Host "Le lien moodlemobile:// est déjà utilisé par une autre application (appli Moodle ?) : je n'y touche pas." -ForegroundColor Yellow
+  Write-Host "Pour connecter Moodle, tu colleras le lien de retour dans Réglages."
+} else {
+  New-Item -Path "$cle\shell\open\command" -Force | Out-Null
+  Set-ItemProperty -Path $cle -Name "(default)" -Value "URL:Carnet de cours (jeton Moodle)"
+  Set-ItemProperty -Path $cle -Name "URL Protocol" -Value ""
+  Set-ItemProperty -Path "$cle\shell\open\command" -Name "(default)" -Value $cmd
+  Write-Host "Lien moodlemobile:// relié au Carnet de cours."
+}
+
 if (-not $Demarrage) { $Demarrage = (Read-Host "Lancer aussi le Carnet au démarrage de Windows ? (o/n)") -match '^[oOyY]' }
 $shell = New-Object -ComObject WScript.Shell
 $dossiers = @([Environment]::GetFolderPath("Desktop"))

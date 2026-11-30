@@ -1,6 +1,9 @@
 *.tsv
 .DS_Store
 __pycache__/
+.pytest_cache/
 # Données personnelles et internes : jamais dans le dépôt
 data/*.json
 !data/*.exemple.json
+data/*.tmp
+data/moodle_fichiers/

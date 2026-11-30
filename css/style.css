@@ -114,3 +114,6 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 @media(max-width:600px){.mod{grid-template-columns:minmax(0,1fr) 4em 44px}.mod .c{display:none}.top h1{font-size:24px}}
 @media(prefers-reduced-motion:no-preference){.ev.now{transition:box-shadow .3s}}
 @media print{.top,.btn{display:none}}
+.ev>.chip{align-self:start;justify-self:start}
+.chk{display:flex;gap:8px;align-items:flex-start;color:var(--ink);margin:0;padding:8px 0;font-size:14px}
+.chk input{margin-top:3px;flex:none}
