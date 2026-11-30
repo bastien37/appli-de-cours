@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+CHAMPS_JS = '<input type="hidden" name="form:offsetFuseauNavigateur"><input type="hidden" name="form:largeurDivCenter">'
 MENU = ("<form id=\"form\" action=\"{a}\"><input type=\"hidden\" name=\"javax.faces.ViewState\" value=\"v\">"
         "<a onclick=\"PrimeFaces.addSubmitParam('form',{{'form:sidebar':'form:sidebar','form:sidebar_menuid':'1_0'}}).submit('form');\">Mes notes de l'année</a>{x}"
         "<a onclick=\"PrimeFaces.addSubmitParam('form',{{'form:sidebar':'form:sidebar','form:sidebar_menuid':'5'}}).submit('form');\">Mon planning (apprenant)</a>"
@@ -38,11 +39,16 @@ class FauxAurion(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if "javax.faces.partial.ajax" in d:
+            # comme le vrai WebAurion : erreur 500 si les champs remplis en JavaScript sont vides
+            if not d.get("form:offsetFuseauNavigateur", [""])[0].lstrip("-").isdigit() or not d.get("form:largeurDivCenter"):
+                self.send_response(500)
+                self.end_headers()
+                return
             evs = {"events": [{"title": "08:00  10:00  S1 - OTI 2 TD_TP CL_25_NED - B -  - D", "start": "2030-01-07T08:00:00+0000", "end": "2030-01-07T10:00:00+0000"}]}
             return self._html("<partial-response><![CDATA[" + json.dumps(evs) + "]]></partial-response>")
         m = d.get("form:sidebar_menuid", [""])[0]
         if m == "5":
-            return self._html(MENU.format(a="/faces/Planning.xhtml", x="", b='<div id="form:j_idt1" class="schedule"></div>'))
+            return self._html(MENU.format(a="/faces/Planning.xhtml", x="", b=CHAMPS_JS + '<div id="form:j_idt1" class="schedule"></div>'))
         if m == "1_0":
             return self._html(MENU.format(a="/faces/N.xhtml", x=TOUTES, b=""))
         return self._html(MENU.format(a="/faces/N.xhtml", x=TOUTES, b='<table><thead><tr><th aria-label="Date"></th><th aria-label="Code"></th><th aria-label="Libellé"></th><th aria-label="Note"></th></tr></thead><tbody><tr data-ri="0"><td>10/12/2029</td><td>X</td><td>Contrôle</td><td>15,5</td></tr></tbody></table>'))
@@ -109,3 +115,11 @@ def test_perso_sauvegarde(carnet):
     assert post(base, "/api/perso", {"taches": [{"id": "1"}], "maj": "2026-01-01"})["ok"]
     assert json.load(urllib.request.urlopen(base + "/api/perso"))["taches"] == [{"id": "1"}]
     assert list((tmp / "conf" / "sauvegardes").glob("perso-*.json"))
+
+
+def test_remplacement_ancienne_version(carnet):
+    base, serveur, _ = carnet
+    port = int(base.rsplit(":", 1)[1])
+    assert serveur._remplacer_ancien(port) is False             # même version : on garde
+    assert serveur._remplacer_ancien(port, version="99") is True  # version différente : arrêté
+    assert not serveur._deja_lance(port)

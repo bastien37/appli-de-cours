@@ -51,6 +51,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
+VERSION = "3"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -395,7 +396,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
     def _etat(self) -> dict:
         r = COFFRE.reglages()
         al = sy.lire("alertes.json", {"alertes": []})["alertes"]
-        return {"serveur": True, "identifiant": r.get("identifiant"), "intervalle_min": SYNCHRO.intervalle,
+        return {"serveur": True, "version": VERSION, "identifiant": r.get("identifiant"), "intervalle_min": SYNCHRO.intervalle,
                 "moodle_connecte": bool(COFFRE.lire("moodle_jeton")), "moodle_ical": bool(COFFRE.lire("moodle_ical")),
                 "ntfy": r.get("ntfy", ""), "notif_windows": r.get("notif_windows", True), "windows": sys.platform == "win32",
                 "alertes_non_vues": sum(not a["vu"] for a in al), **SYNCHRO.etat}
@@ -543,12 +544,37 @@ def recevoir_jeton(valeur: str) -> str:
     return jeton
 
 
-def _deja_lance(port: int) -> bool:
+def _etat_distant(port: int) -> dict | None:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/etat", timeout=2) as r:
-            return json.load(r).get("serveur") is True
+            d = json.load(r)
+            return d if d.get("serveur") is True else None
     except Exception:
+        return None
+
+
+def _deja_lance(port: int) -> bool:
+    return _etat_distant(port) is not None
+
+
+def _remplacer_ancien(port: int, version: str = VERSION) -> bool:
+    """Un serveur d'une version précédente tourne encore (après un git pull) : on l'arrête."""
+    d = _etat_distant(port)
+    if not d or d.get("version") == version:
         return False
+    print(f"Ancienne version du serveur ({d.get('version', '1-2')}) : remplacement par la version {version}.", flush=True)
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/arreter", data=b"{}",
+                                                      headers={"Content-Type": "application/json"}), timeout=5)
+    except Exception:
+        pass
+    import time
+    for _ in range(50):
+        if not _deja_lance(port):
+            time.sleep(0.5)
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def main():
@@ -583,6 +609,7 @@ def main():
             webbrowser.open(url + "/#reglages")
         return
 
+    _remplacer_ancien(args.port)
     if _deja_lance(args.port):
         if args.ouvrir:
             webbrowser.open(url)

@@ -145,12 +145,21 @@ class Aurion:
             raise AurionErreur("Calendrier introuvable sur la page du planning.")
         sid = m.group(1)
         action, champs, _ = self._formulaire()
+        # Champs que la page remplit en JavaScript ; vides, le serveur de l'école répond une erreur 500.
+        decalage = -int(dt.datetime.now().astimezone().utcoffset().total_seconds() * 1000)
+        for nom in list(champs):
+            if nom.endswith("offsetFuseauNavigateur") and not champs[nom]:
+                champs[nom] = str(decalage)
+            elif nom.endswith("largeurDivCenter") and not champs[nom]:
+                champs[nom] = "1200"
         a = int(dt.datetime(debut.year, debut.month, debut.day, tzinfo=dt.timezone.utc).timestamp() * 1000)
         b = int(dt.datetime(fin.year, fin.month, fin.day, tzinfo=dt.timezone.utc).timestamp() * 1000)
         champs.update({"javax.faces.partial.ajax": "true", "javax.faces.source": sid,
                        "javax.faces.partial.execute": sid, "javax.faces.partial.render": sid,
                        sid: sid, sid + "_start": str(a), sid + "_end": str(b)})
-        _, xml = self._req(action, champs, {"Faces-Request": "partial/ajax"})
+        _, xml = self._req(action, champs, {"Faces-Request": "partial/ajax", "X-Requested-With": "XMLHttpRequest"})
+        if "<error>" in xml and "ViewExpired" in xml:
+            raise AurionErreur("Session WebAurion expirée pendant la synchro : elle sera relancée au prochain essai.")
         m = re.search(r'\{"events"\s*:\s*\[.*?\]\s*\}', html.unescape(xml), re.S)
         if not m:
             raise AurionErreur("Réponse du planning illisible.")
