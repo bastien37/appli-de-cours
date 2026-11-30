@@ -1,0 +1,12 @@
+{
+ "source": "Exemple",
+ "extrait_le": "2026-01-01",
+ "notes": [
+  {
+   "module": "1-1.0",
+   "libelle": "Contrôle d'exemple",
+   "note": 12.5,
+   "date": "2026-01-01"
+  }
+ ]
+}

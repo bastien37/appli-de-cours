@@ -1,0 +1,6 @@
+*.tsv
+.DS_Store
+__pycache__/
+# Données personnelles et internes : jamais dans le dépôt
+data/*.json
+!data/*.exemple.json

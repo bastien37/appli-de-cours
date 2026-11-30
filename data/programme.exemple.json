@@ -1,0 +1,44 @@
+{
+ "source": "Exemple – remplace ce fichier par ton programme",
+ "parcours": "Exemple",
+ "regles": {
+  "seuil_ue": 10,
+  "compensation": "Au sein d'une UE, les modules se compensent (moyenne pondérée par les coefficients), sans note éliminatoire.",
+  "validation": "Une UE dont la moyenne pondérée est ≥ 10/20 est validée (jusqu'à validation définitive par le conseil semestriel). Ses ECTS sont alors acquis.",
+  "classement": "Le classement utilise les notes de 1re session et les coefficients du programme.",
+  "rattrapage": "La 2e session sert de rattrapage pour les élèves n'ayant pas validé une UE."
+ },
+ "annees": [
+  {
+   "id": "A1",
+   "label": "Année d'exemple",
+   "semestres": [
+    {
+     "id": "S1",
+     "debut": "2026-09-01",
+     "fin": "2027-01-31",
+     "ues": [
+      {
+       "id": "1-1",
+       "nom": "UE d'exemple",
+       "pilier": "A",
+       "ects": 3,
+       "modules": [
+        {
+         "id": "1-1.0",
+         "nom": "Module d'exemple",
+         "coef": 20,
+         "eval": "Test écrit",
+         "aurion": [
+          "EXEMPLE"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "libelles_aurion": {}
+}

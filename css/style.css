@@ -1,0 +1,116 @@
+/*
+VOICE  : carnet de bord d'élève officier, net et fonctionnel
+IDEA   : la cocarde et la ligne de vol — bandeau bleu, repères rouges pour les échéances
+PICTURE: l'outil lui-même : journée en cours, moyennes, échéances
+COLOUR : blanc, encre, bleu cocarde dominant, rouge pour contrôles et retards
+TYPE   : Barlow Condensed (titres), Barlow (texte)
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1320);--panel:light-dark(#f3f6fb,#161d2e);--ink:light-dark(#0f1726,#e8edf7);
+  --muted:light-dark(#5b6678,#9aa6bb);--line:light-dark(#dde3ec,#273149);
+  --blue:light-dark(#0055a4,#5b9dff);--blue-soft:light-dark(#e3edf9,#1b2a48);
+  --red:light-dark(#d7141e,#ff5c63);--red-soft:light-dark(#fde8e9,#3a1a20);
+  --ok:light-dark(#1d7a46,#53c788);--warn:light-dark(#a35d00,#f2a944)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,4vw,40px)}h3{font-size:22px}
+a{color:var(--blue)}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+.top{background:var(--blue);color:#fff;padding:14px max(4vw,14px) 0;position:sticky;top:0;z-index:5}
+.brand{display:flex;gap:12px;align-items:center}
+.roundel{width:38px;height:38px;flex:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.2))}
+.roundel circle:first-child{fill:#002b5c}
+.top h1{font-size:28px}.sub{margin:0;opacity:.85;font-size:14px}
+.tabs{display:flex;gap:2px;overflow-x:auto;margin-top:10px;scrollbar-width:none}
+.tabs a{flex:none;color:#fff;text-decoration:none;padding:10px 14px;min-height:44px;border-radius:10px 10px 0 0;font-weight:600;opacity:.85}
+.tabs a[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
+
+.view{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,40px) max(4vw,14px) 80px}
+.muted{color:var(--muted)}.small{font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spread{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.card{background:var(--panel);border-radius:14px;padding:16px 18px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 14px;min-height:44px}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:var(--red)}
+input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=url],select,textarea{
+  border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
+textarea{min-height:180px;resize:vertical;line-height:1.5}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.chip{display:inline-block;font-size:13px;padding:2px 9px;border-radius:99px;background:var(--blue-soft);color:var(--blue);white-space:nowrap;font-weight:600}
+.chip.red{background:var(--red-soft);color:var(--red)}.chip.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.chip.grey{background:var(--line);color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:8px 14px;min-height:42px}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+
+/* Aujourd'hui */
+.hero{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{background:var(--panel);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font:700 clamp(30px,5vw,44px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:14px;color:var(--muted)}
+.kpi.blue{background:var(--blue);color:#fff}.kpi.blue span{color:#dce8f7}
+
+/* Planning : liste à heures suspendues */
+.day{border-top:2px solid var(--ink);padding:10px 0 14px}
+.day.today{border-top-color:var(--blue)}
+.day h3{display:flex;gap:10px;align-items:baseline;margin-bottom:6px}
+.day.today h3{color:var(--blue)}
+.ev{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ev:last-child{border-bottom:0}
+.ev time{font:600 18px/1.2 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ev time small{display:block;color:var(--muted);font-size:15px}
+.ev .t{font-weight:600}
+.ev .m{font-size:14px;color:var(--muted)}
+.ev.exam{background:var(--red-soft);margin:0 -10px;padding:8px 10px;border-radius:8px}
+.ev.exam .t{color:var(--red)}
+.ev.light .t{font-weight:500;color:var(--muted)}
+.ev.past{opacity:.55}
+.ev.now{box-shadow:inset 4px 0 0 var(--blue);padding-left:10px}
+
+/* Notes */
+.ue{margin:0 0 14px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ue-h{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 16px;background:var(--panel);flex-wrap:wrap}
+.ue-h h3{font-size:20px}
+.avg{font:700 26px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mod{display:grid;grid-template-columns:minmax(0,1fr) 4.5em 5.5em 44px;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.mod .n{font-weight:500}.mod .c,.mod .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mod .v{font-weight:600}.mod .v.sim{color:var(--warn)}
+.mod-detail{grid-column:1/-1;font-size:14px;color:var(--muted)}
+.mod-detail ul{margin:4px 0 0;padding-left:18px}
+.need{padding:8px 16px;border-top:1px dashed var(--line);font-size:14px;color:var(--muted)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue)}
+
+/* Devoirs */
+.task{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.task input[type=checkbox]{width:22px;height:22px;justify-self:center;accent-color:var(--blue)}
+.task.done .t{text-decoration:line-through;color:var(--muted)}
+.task .d{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.task.late .d{color:var(--red);font-weight:600}
+.group-h{margin:22px 0 4px;font:700 18px "Barlow Condensed",sans-serif;text-transform:none;color:var(--muted)}
+.form-inline{display:grid;gap:10px;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) auto;align-items:end}
+
+/* Cours */
+.course{cursor:pointer;border:1px solid transparent;text-align:left;width:100%}
+.course:hover{border-color:var(--blue)}
+.course h3{font-size:20px;margin-bottom:6px}
+.course .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+[hidden]{display:none!important}
+.modal{position:fixed;inset:0;background:rgba(5,10,20,.5);display:grid;place-items:center;z-index:20;padding:16px}
+.sheet{background:var(--bg);border-radius:16px;max-width:720px;width:100%;max-height:90vh;overflow:auto;padding:20px 22px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30}
+
+@media(max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}.form-inline{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:600px){.mod{grid-template-columns:minmax(0,1fr) 4em 44px}.mod .c{display:none}.top h1{font-size:24px}}
+@media(prefers-reduced-motion:no-preference){.ev.now{transition:box-shadow .3s}}
+@media print{.top,.btn{display:none}}
