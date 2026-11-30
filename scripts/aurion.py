@@ -166,11 +166,14 @@ class Aurion:
         return [analyser_evenement(e) for e in json.loads(m.group(0))["events"]]
 
     # ---------- notes ----------
-    def notes(self) -> list[dict]:
-        if not self._menu("Toutes mes Notes"):
-            # le sous-menu Scolarité n'est déplié qu'après une première visite
-            if not self._menu("Mes notes de l'année") or not self._menu("Toutes mes Notes"):
-                raise AurionErreur("Lien « Toutes mes notes » introuvable dans le menu.")
+    def notes(self) -> tuple[list[dict], bool]:
+        """Renvoie (notes, complet). « Toutes mes Notes » n'apparaît dans le menu qu'après une action
+        JavaScript : à défaut, on lit « Mes notes de l'année » (complet=False, à fusionner avec l'existant)."""
+        complet = self._menu("Toutes mes Notes")
+        if not complet:
+            if not self._menu("Mes notes de l'année"):
+                raise AurionErreur("Menu des notes introuvable : la page WebAurion a peut-être changé.")
+            complet = self._menu("Toutes mes Notes")  # au cas où le sous-menu s'est déplié
         t = _TableNotes()
         t.feed(self.page)
         col = {h.lower(): i for i, h in enumerate(t.entetes)}
@@ -190,7 +193,7 @@ class Aurion:
             sortie.append({"code": val(l, "code"), "libelle": val(l, "libellé"), "note": note,
                            "date": f"{an}-{mo}-{j}" if an else "", "absence": val(l, "motif d'absence"),
                            "appreciation": val(l, "appréciation")})
-        return sortie
+        return sortie, complet
 
 
 TYPES = ("CM", "TD_TP", "CO_ECRIT", "CO_ORAL", "CONF", "MILT", "STAGE")

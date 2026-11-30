@@ -49,9 +49,7 @@ class FauxAurion(BaseHTTPRequestHandler):
         m = d.get("form:sidebar_menuid", [""])[0]
         if m == "5":
             return self._html(MENU.format(a="/faces/Planning.xhtml", x="", b=CHAMPS_JS + '<div id="form:j_idt1" class="schedule"></div>'))
-        if m == "1_0":
-            return self._html(MENU.format(a="/faces/N.xhtml", x=TOUTES, b=""))
-        return self._html(MENU.format(a="/faces/N.xhtml", x=TOUTES, b='<table><thead><tr><th aria-label="Date"></th><th aria-label="Code"></th><th aria-label="Libellé"></th><th aria-label="Note"></th></tr></thead><tbody><tr data-ri="0"><td>10/12/2029</td><td>X</td><td>Contrôle</td><td>15,5</td></tr></tbody></table>'))
+        return self._html(MENU.format(a="/faces/N.xhtml", x="", b='<table><thead><tr><th aria-label="Date"></th><th aria-label="Code"></th><th aria-label="Libellé"></th><th aria-label="Note"></th></tr></thead><tbody><tr data-ri="0"><td>10/12/2029</td><td>X</td><td>Contrôle</td><td>15,5</td></tr></tbody></table>'))
 
 
 @pytest.fixture()
@@ -67,6 +65,7 @@ def carnet(tmp_path, monkeypatch):
     monkeypatch.setattr(synchro, "DATA", tmp_path / "data")
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "programme.json").write_text('{"annees": []}')
+    (tmp_path / "data" / "notes.json").write_text('{"notes": [{"code": "ANCIENNE", "note": 12, "module": "3-1.0"}]}')
     serveur.COFFRE.maj_reglages(webaurion=f"http://127.0.0.1:{aurion.server_port}")
     srv = serveur.ThreadingHTTPServer(("127.0.0.1", 0), serveur.Gestionnaire)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -94,7 +93,8 @@ def test_connexion_et_synchro(carnet):
             break
         time.sleep(0.1)
     notes = json.loads((tmp / "data" / "notes.json").read_text())["notes"]
-    assert notes[0]["note"] == 15.5 and notes[0]["date"] == "2029-12-10"
+    assert [n["code"] for n in notes] == ["ANCIENNE", "X"]  # année précédente gardée
+    assert notes[1]["note"] == 15.5 and notes[1]["date"] == "2029-12-10"
     pl = json.loads((tmp / "data" / "planning.json").read_text())["evenements"]
     assert pl[0]["code"] == "OTI"
     etat = json.load(urllib.request.urlopen(base + "/api/etat"))

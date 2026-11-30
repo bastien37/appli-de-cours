@@ -98,6 +98,11 @@ def rattacher_notes(notes: list[dict], programme: dict, anciennes: list[dict]) -
     return inconnus
 
 
+def fusion_notes(anciennes: list[dict], neuves: list[dict]) -> list[dict]:
+    codes = {n["code"] for n in neuves}
+    return [dict(n) for n in anciennes if n.get("code") not in codes] + neuves
+
+
 def diff_notes(anciennes: list[dict], neuves: list[dict]) -> list[dict]:
     if not anciennes:
         return []

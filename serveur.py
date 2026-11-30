@@ -51,7 +51,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "3"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "4"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -216,13 +216,15 @@ class Synchro:
             a.connexion(r["identifiant"], COFFRE.lire("webaurion"))
             auj = dt.date.today()
             evs = a.planning(auj - dt.timedelta(days=21), auj + dt.timedelta(days=300))
-            notes = a.notes()
+            notes, complet = a.notes()
             prog = sy.lire("programme.json", {"annees": []})
             ancien_pl = sy.lire("planning.json", {"evenements": []})["evenements"]
             tout = sy.fusion_planning(ancien_pl, evs)
             nouveautes += sy.diff_planning(ancien_pl, tout, _titre_ev(prog))
             sy.ecrire("planning.json", {"source": "WebAurion – Mon planning", "extrait_le": dt.datetime.now().isoformat(timespec="minutes"), "evenements": tout})
             anciennes = sy.lire("notes.json", {"notes": []})["notes"]
+            if not complet:  # seulement l'année en cours : on garde les notes des années précédentes
+                notes = sy.fusion_notes(anciennes, notes)
             inconnus = sy.rattacher_notes(notes, prog, anciennes)
             nouveautes += sy.diff_notes(anciennes, notes)
             sy.ecrire("notes.json", {"source": "WebAurion – Toutes mes notes", "extrait_le": dt.date.today().isoformat(), "notes": notes})
