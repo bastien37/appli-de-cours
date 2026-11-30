@@ -339,6 +339,7 @@ function srvCard(){
     <div class="row" style="margin-top:10px"><button class="btn primary">${SRV.identifiant ? 'Mettre à jour' : 'Se connecter'}</button>${SRV.identifiant ? '<button type="button" class="btn danger" id="s-forget">Oublier</button>' : ''}</div></form>
     ${SRV.identifiant ? `<div class="row" style="margin-top:14px">${etat}<span class="small">Dernière synchro : ${esc(quand)}</span></div><p class="small muted" style="margin:6px 0">${esc(SRV.message || '')}</p>
     <div class="row"><label for="s-int" style="margin:0">Toutes les</label><select id="s-int" style="width:auto">${[30, 60, 120, 240, 480, 1440].map(m => `<option value="${m}" ${SRV.intervalle_min === m ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select><button type="button" class="btn" id="s-now" ${SRV.en_cours ? 'disabled' : ''}>Synchroniser maintenant</button></div>` : ''}
+    <p class="small muted" style="margin:14px 0 6px">Le serveur tourne en arrière-plan et synchronise même quand cette page est fermée.</p><button type="button" class="btn danger" id="s-stop">Arrêter le serveur</button>
   </section>`;
 }
 function bindSrv(){
@@ -353,6 +354,7 @@ function bindSrv(){
     toast(r.message); await etatServeur(); render();
   };
   view.querySelector('#s-forget')?.addEventListener('click', async () => { await api('oublier'); await etatServeur(); toast('Identifiants effacés'); render(); });
+  view.querySelector('#s-stop')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Confirmer l\'arrêt (plus de synchro)'; return; } await api('arreter').catch(() => {}); SRV = null; view.innerHTML = '<h2>Serveur arrêté</h2><p>Double-clique sur « Carnet de cours » pour le relancer.</p>'; });
   view.querySelector('#s-now')?.addEventListener('click', async () => { await api('synchroniser'); toast('Synchronisation lancée'); setTimeout(poll, 1500); });
   view.querySelector('#s-int')?.addEventListener('change', async e => { await api('reglages', { intervalle_min: +e.target.value }); await etatServeur(); toast('Intervalle enregistré'); });
 }

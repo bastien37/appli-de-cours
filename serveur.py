@@ -4,6 +4,7 @@
     python3 serveur.py                 # http://localhost:8000, accessible seulement depuis cet ordinateur
     python3 serveur.py --port 8080
     python3 serveur.py --hote 0.0.0.0  # accessible depuis le réseau local (ex. Raspberry Pi) — voir README
+    python3 serveur.py --ouvrir        # ouvre aussi le navigateur (utilisé par « Carnet de cours.bat »)
 
 Les identifiants saisis dans l'appli sont stockés hors du dépôt : dans le trousseau du système si le
 module `keyring` est installé, sinon dans ~/.config/carnet-cours/identifiants.json (lisible par toi seul).
@@ -18,6 +19,8 @@ import sys
 import threading
 import time
 import traceback
+import urllib.request
+import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -273,6 +276,10 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/synchroniser":
             threading.Thread(target=SYNCHRO.lancer, daemon=True).start()
             return self._json(202, {"ok": True, "message": "Synchronisation lancée"})
+        if chemin == "/api/arreter":
+            self._json(200, {"ok": True, "message": "Serveur arrêté"})
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
         if chemin == "/api/reglages":
             if "intervalle_min" in corps:
                 COFFRE.maj_reglages(intervalle_min=max(INTERVALLE_MIN, int(corps["intervalle_min"])))
@@ -281,18 +288,48 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         return self._json(404, {"ok": False, "message": "Inconnu"})
 
 
+def _deja_lance(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/etat", timeout=2) as r:
+            return json.load(r).get("serveur") is True
+    except Exception:
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--hote", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--ouvrir", action="store_true", help="ouvre l'appli dans le navigateur")
     args = ap.parse_args()
+    url = f"http://localhost:{args.port}"
+
+    # Lancé sans console (pythonw) : la sortie part dans un journal au lieu de faire planter le serveur.
+    if sys.stdout is None or sys.stderr is None:
+        CONF.mkdir(parents=True, exist_ok=True)
+        journal = open(CONF / "serveur.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = journal
+
+    if _deja_lance(args.port):  # double-clic alors que le serveur tourne déjà : on ouvre juste l'appli
+        if args.ouvrir:
+            webbrowser.open(url)
+        print("Serveur déjà lancé :", url)
+        return
+
     if args.hote not in ("127.0.0.1", "localhost"):
         print("⚠  Serveur ouvert au réseau : toute personne du réseau peut voir tes notes et lancer une synchro.")
-    threading.Thread(target=SYNCHRO.boucle, daemon=True).start()
-    print(f"Carnet de cours sur http://{'localhost' if args.hote == '127.0.0.1' else args.hote}:{args.port}  (Ctrl+C pour arrêter)")
-    print("Stockage des identifiants :", "trousseau du système (keyring)" if keyring else f"{Coffre.fichier} (droits 600)")
     try:
-        ThreadingHTTPServer((args.hote, args.port), Gestionnaire).serve_forever()
+        serveur = ThreadingHTTPServer((args.hote, args.port), Gestionnaire)
+    except OSError as e:
+        print(f"Port {args.port} occupé par un autre programme ({e}). Essaie --port 8080.")
+        sys.exit(1)
+    threading.Thread(target=SYNCHRO.boucle, daemon=True).start()
+    print(f"Carnet de cours sur {url}  (Ctrl+C pour arrêter)", flush=True)
+    print("Stockage des identifiants :", "trousseau du système (keyring)" if keyring else f"{Coffre.fichier} (droits 600)", flush=True)
+    if args.ouvrir:
+        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    try:
+        serveur.serve_forever()
     except KeyboardInterrupt:
         pass
 

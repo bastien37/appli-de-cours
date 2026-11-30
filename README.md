@@ -8,7 +8,17 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 - **Devoirs** : échéances, examens et import des contrôles du planning en un clic.
 - **Cours** : une fiche par module, avec le lien Moodle, les prises de notes, les supports et les prochaines séances.
 
-## Lancer l'appli
+## Lancer en un clic (Windows)
+
+1. Installe Python depuis [python.org](https://www.python.org/downloads/) en cochant **Add python.exe to PATH**, puis, dans un terminal : `pip install keyring` (pour ranger tes identifiants dans le Gestionnaire d'identifiants Windows).
+2. Fais un clic droit sur **`installer_raccourci.ps1`**, puis **Exécuter avec PowerShell**. Le script crée l'icône **Carnet de cours** sur le Bureau et propose aussi de lancer l'appli au démarrage de Windows.
+3. Double-clique sur l'icône. Le serveur démarre en arrière-plan, sans fenêtre, et l'appli s'ouvre dans ton navigateur. Si le serveur tourne déjà, un double-clic ouvre simplement l'appli.
+
+Le serveur continue à synchroniser quand l'onglet est fermé. Pour l'arrêter : **Réglages › Arrêter le serveur**. Son journal se trouve dans `%USERPROFILE%\.config\carnet-cours\serveur.log`.
+
+Sans raccourci, un double-clic sur **`Carnet de cours.bat`** fait la même chose.
+
+## Lancer en ligne de commande
 
 ```bash
 python3 serveur.py
