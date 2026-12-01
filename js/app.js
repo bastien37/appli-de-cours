@@ -124,6 +124,80 @@ function showEvent(ev){
   });
 }
 
+/* ---------- planning : grille semaine (ordinateur) et journée (mobile) ---------- */
+const KIND_LAB = { cours: 'Cours', td: 'TD / TP', exam: 'Contrôle', projet: 'Projet', mil: 'Militaire / sport', conf: 'Conférence', tpa: 'TPA', perso: 'Perso' };
+const MIL = /^(M\d|AGUER|CDMT|CROSS|SPORT|TSGED|COUL|MISSION|BRIEFING)/;
+function kind(ev){
+  if (isExam(ev)) return 'exam';
+  if (ev.code === 'TPA' || ev.code === 'VACANCES') return 'tpa';
+  if (ev.perso) return 'perso';
+  if (ev.code === 'PROJPLUR') return 'projet';
+  if (MIL.test(ev.code) || ['MILT', 'SPORT', 'SPORT_COMP'].includes(ev.type)) return 'mil';
+  if (/CONF|SOIRE/.test(ev.code) || ev.type === 'CONF') return 'conf';
+  if (ev.type === 'TD_TP') return 'td';
+  return 'cours';
+}
+const isAllDay = ev => ev.debut.slice(0, 10) !== ev.fin.slice(0, 10) || ['VACANCES', 'SFE'].includes(ev.code);
+const minutes = s => +s.slice(11, 13) * 60 + +s.slice(14, 16);
+function lanes(evs){                       // créneaux qui se chevauchent : côte à côte
+  const out = evs.map(e => ({ e, s: minutes(e.debut), f: Math.max(minutes(e.fin), minutes(e.debut) + 20) })).sort((a, b) => a.s - b.s || b.f - a.f);
+  let groupe = [], fin = -1;
+  const ferme = () => { const n = Math.max(1, ...groupe.map(x => x.lane + 1)); groupe.forEach(x => x.n = n); groupe = []; };
+  for (const x of out) {
+    if (x.s >= fin) { ferme(); fin = -1; }
+    const prises = groupe.filter(y => y.f > x.s).map(y => y.lane);
+    x.lane = 0; while (prises.includes(x.lane)) x.lane++;
+    groupe.push(x); fin = Math.max(fin, x.f);
+  }
+  ferme();
+  return out;
+}
+function weekGrid(days){
+  const now = new Date(), PX = 60;
+  const timed = d => eventsOn(d).filter(e => !isAllDay(e) && !(U.hideLight && isLight(e)) && e.debut.slice(0, 10) === iso(d));
+  const all = days.flatMap(timed);
+  const h0 = Math.min(8, ...all.map(e => Math.floor(minutes(e.debut) / 60))), h1 = Math.max(18, ...all.map(e => Math.ceil(minutes(e.fin) / 60)));
+  const H = (h1 - h0) * PX, hours = [...Array(h1 - h0 + 1)].map((_, i) => h0 + i);
+  const rows = hours.map(h => `<div class="wk-line" style="top:${(h - h0) * PX}px"></div>`).join('');
+  const parJour = days.map(d => eventsOn(d).filter(isAllDay));
+  const bandH = Math.max(0, ...parJour.map(l => l.length)) * 30;   // même hauteur partout : les heures restent alignées
+  const bandeaux = parJour.map(l => `<div class="wk-bands" style="height:${bandH}px">${l.map(e => `<div class="wk-band k-${kind(e)}" data-ev="${esc(e.debut + '|' + e.code)}" role="button" tabindex="0">${esc(evTitle(e))}</div>`).join('')}</div>`);
+  const cols = days.map((d, i) => {
+    const t = iso(d) === iso(now);
+    const blocs = lanes(timed(d)).map(({ e, s, f, lane, n }) => {
+      const top = (s - h0 * 60) * PX / 60, h = Math.max(22, (f - s) * PX / 60 - 3), k = kind(e);
+      const meta = [e.type && TYPE[e.type] ? TYPE[e.type] + (e.seance ? ' n°' + e.seance : '') : '', e.salle, e.intervenant].filter(Boolean).join(' · ');
+      return `<div class="wk-ev k-${k} ${dt(e.fin) < now ? 'past' : ''}" data-ev="${esc(e.debut + '|' + e.code)}" role="button" tabindex="0" style="top:${top + 1}px;height:${h}px;left:calc(${100 * lane / n}% + 3px);width:calc(${100 / n}% - 6px)">
+        <span class="wk-h">${hm(e.debut)} – ${hm(e.fin)}</span><span class="wk-t">${esc(evTitle(e))}</span>${h > 75 && n < 3 ? `<span class="wk-m">${esc(meta)}</span>` : ''}</div>`;
+    }).join('');
+    const nowLine = t && now.getHours() >= h0 && now.getHours() < h1 ? `<div class="wk-now" style="top:${(now.getHours() * 60 + now.getMinutes() - h0 * 60) * PX / 60}px"></div>` : '';
+    const ctrl = eventsOn(d).some(isExam);
+    return `<div class="wk-col"><div class="wk-day ${t ? 'today' : ''}"><span>${JOURS[d.getDay()].slice(0, 3)}.</span><b>${d.getDate()}</b>${t ? '<em>Aujourd\'hui</em>' : ctrl ? '<em class="red">● contrôle</em>' : ''}</div>${bandeaux[i]}<div class="wk-body ${t ? 'today' : ''}" style="height:${H}px">${rows}${blocs}${nowLine}</div></div>`;
+  }).join('');
+  const kinds = [...new Set(days.flatMap(d => eventsOn(d)).map(kind))];
+  const legend = Object.entries(KIND_LAB).filter(([k]) => kinds.includes(k)).map(([k, l]) => `<span class="lg"><i class="k-${k}"></i>${l}</span>`).join('');
+  return `%HEAD%<div class="row" style="margin-bottom:14px;gap:16px">${legend}<label class="row" style="margin:0 0 0 auto;color:var(--ink)"><input type="checkbox" id="hide-light" ${U.hideLight ? 'checked' : ''}> Masquer TPA et couleurs</label><button class="btn" data-addev>Créneau perso</button></div>
+    <div class="wk" style="grid-template-columns:44px repeat(${days.length},minmax(0,1fr))"><div class="wk-hours" style="height:${H}px;margin-top:${50 + (bandH ? bandH + 8 : 0)}px">${hours.map(h => `<span style="top:${(h - h0) * PX - 8}px">${pad(h)}h</span>`).join('')}</div>${cols}</div>`;
+}
+function dayMobile(days){
+  const now = new Date();
+  U.planDay = days.some(d => iso(d) === U.planDay) ? U.planDay : (days.find(d => iso(d) === iso(now)) ? iso(now) : iso(days[0]));
+  const d = dt(U.planDay), t = U.planDay === iso(now);
+  const chips = days.map(x => { const ex = eventsOn(x).some(isExam), sel = iso(x) === U.planDay; return `<button class="chipday ${sel ? 'sel' : ''}" data-pday="${iso(x)}" aria-pressed="${sel}"><span>${JOURS[x.getDay()].slice(0, 3)}</span><b>${x.getDate()}</b><i class="${ex ? 'dot' : ''}"></i></button>`; }).join('');
+  const evs = eventsOn(d).filter(e => !(U.hideLight && e.code === 'COUL'));
+  const cur = t ? evs.find(e => !isAllDay(e) && dt(e.debut) <= now && now < dt(e.fin) && !isLight(e)) : null;
+  const passes = t ? evs.filter(e => !isAllDay(e) && dt(e.fin) <= now) : [];
+  const reste = evs.filter(e => e !== cur && !passes.includes(e));
+  const maintenant = cur ? (() => { const tot = dt(cur.fin) - dt(cur.debut), fait = now - dt(cur.debut), r = Math.round((dt(cur.fin) - now) / 60000);
+    return `<div class="now-card" data-ev="${esc(cur.debut + '|' + cur.code)}" role="button" tabindex="0"><div class="row" style="justify-content:space-between;font-size:13px;font-weight:600;opacity:.9"><span>Maintenant · ${hm(cur.debut)} – ${hm(cur.fin)}</span><span>encore ${r >= 60 ? Math.floor(r / 60) + 'h' + pad(r % 60) : r + ' min'}</span></div>
+      <b>${esc(evTitle(cur))}</b><span class="small" style="opacity:.9">${esc(evMeta(cur))}</span><div class="prog"><i style="width:${Math.round(100 * fait / tot)}%"></i></div></div>`; })() : '';
+  const ligne = e => { const ex = isExam(e); return `<div class="mrow ${ex ? 'exam' : ''} ${isLight(e) ? 'light' : ''}" data-ev="${esc(e.debut + '|' + e.code)}" role="button" tabindex="0"><time>${isAllDay(e) ? 'Journée' : hm(e.debut) + '<small>' + hm(e.fin) + '</small>'}</time><div><div class="t">${esc(evTitle(e))}${ex ? ' · contrôle' : ''}</div><div class="m">${esc(evMeta(e))}</div></div></div>`; };
+  return `<div class="spread" style="margin-bottom:12px"><div><p class="muted small" style="margin:0">Semaine ${weekNo(days[0])}</p><h2>${esc(JOURS[d.getDay()][0].toUpperCase() + JOURS[d.getDay()].slice(1))} ${d.getDate()}</h2></div><div class="row" style="gap:6px"><button class="btn" data-w="-1" aria-label="Semaine précédente">‹</button><button class="btn" data-w="1" aria-label="Semaine suivante">›</button><button class="btn" data-addev aria-label="Ajouter un créneau">+</button></div></div>
+    <div class="chipdays">${chips}</div>${maintenant}
+    <div class="spread" style="margin:16px 0 6px;align-items:center"><h3>${cur || passes.length ? 'Ensuite' : 'Programme'}</h3>${passes.length ? `<span class="small muted">${passes.length} créneau${passes.length > 1 ? 'x' : ''} passé${passes.length > 1 ? 's' : ''}</span>` : ''}</div>
+    <div class="mlist">${reste.length ? reste.map(ligne).join('') : '<p class="muted small" style="padding:12px">Rien d\'autre aujourd\'hui.</p>'}</div>`;
+}
+
 /* ---------- notes & moyennes ---------- */
 function grades(){
   U.rattach ||= {};
@@ -248,17 +322,13 @@ const VIEWS = {
   planning(){
     U.week ??= 0;
     const start = addDays(monday(new Date()), 7 * U.week);
-    const days = [...Array(7)].map((_, i) => addDays(start, i));
-    const blocks = days.map(d => {
-      const evs = eventsOn(d).filter(e => !(U.hideLight && isLight(e)));
-      if (!evs.length && d.getDay() % 6 === 0) return '';
-      return `<section class="day ${iso(d) === iso(new Date()) ? 'today' : ''}"><h3>${esc(longDate(d))}${iso(d) === iso(new Date()) ? ' <span class="chip">Aujourd\'hui</span>' : ''}</h3>${evs.length ? evs.map(e => evRow(e)).join('') : '<p class="muted small">Rien de prévu.</p>'}</section>`;
-    }).join('');
-    const end = addDays(start, 6);
-    return `<div class="spread"><div><p class="muted small" style="margin:0">Semaine ${weekNo(start)}</p><h2>${start.getDate()} ${MOIS[start.getMonth()]} – ${end.getDate()} ${MOIS[end.getMonth()]}</h2></div>
-      <div class="row"><button class="btn" data-w="-1" aria-label="Semaine précédente">‹</button><button class="btn" data-w="0">Cette semaine</button><button class="btn" data-w="1" aria-label="Semaine suivante">›</button></div></div>
-      <div class="row" style="margin-bottom:12px"><label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" id="hide-light" ${U.hideLight ? 'checked' : ''}> Masquer TPA et couleurs</label><button class="btn" id="add-ev">Ajouter un créneau perso</button></div>
-      ${blocks}<p class="small muted">Planning extrait de WebAurion. Les semaines déjà passées avant l'extraction n'y figurent pas.</p>`;
+    const days = [...Array(7)].map((_, i) => addDays(start, i)).filter(d => d.getDay() % 6 !== 0 || eventsOn(d).some(e => !isLight(e) && !isAllDay(e)));
+    const end = days.at(-1);
+    const nav = `<div class="row"><button class="btn" data-w="-1" aria-label="Semaine précédente">‹</button><button class="btn" data-w="0">Cette semaine</button><button class="btn" data-w="1" aria-label="Semaine suivante">›</button></div>`;
+    const nCtrl = days.reduce((n, d) => n + eventsOn(d).filter(isExam).length, 0);
+    const titre = `${start.getDate()}${start.getMonth() !== end.getMonth() ? ' ' + MOIS[start.getMonth()] : ''} – ${end.getDate()} ${MOIS[end.getMonth()]}`;
+    return `<div class="only-desk">${weekGrid(days)}</div><div class="only-mob">${dayMobile(days)}</div>`
+      .replace('%HEAD%', `<div class="spread"><div><p class="muted small" style="margin:0">Semaine ${weekNo(start)}${nCtrl ? ` · ${nCtrl} contrôle${nCtrl > 1 ? 's' : ''}` : ''}</p><h2>${titre}</h2></div>${nav}</div>`);
   },
 
   notes(){
@@ -587,13 +657,14 @@ function eventForm(){
 function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : 'aujourdhui'; }
 function render(){
   const r = route();
-  document.querySelectorAll('#tabs a').forEach(a => { if (a.getAttribute('href') === '#' + r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelectorAll('#tabs a, #bottom-nav a').forEach(a => { if (a.getAttribute('href') === '#' + r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   view.innerHTML = VIEWS[r]();
   bindEvents(view); bindTasks(view);
   const $ = s => view.querySelector(s);
   view.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { U.week = +b.dataset.w === 0 ? 0 : (U.week || 0) + +b.dataset.w; save(); render(); });
-  $('#hide-light')?.addEventListener('change', e => { U.hideLight = e.target.checked; save(); render(); });
-  $('#add-ev')?.addEventListener('click', eventForm);
+  view.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { U.planDay = b.dataset.pday; save(); render(); });
+  view.querySelectorAll('#hide-light').forEach(c => c.onchange = e => { U.hideLight = e.target.checked; save(); render(); });
+  view.querySelectorAll('[data-addev]').forEach(b => b.onclick = eventForm);
   view.querySelectorAll('[data-sem]').forEach(b => b.onclick = () => { U.noteSem = b.dataset.sem; save(); render(); });
   view.querySelectorAll('[data-csem]').forEach(b => b.onclick = () => { U.courseSem = b.dataset.csem; save(); render(); });
   $('#show-sim')?.addEventListener('change', e => { U.showSim = e.target.checked; save(); render(); });

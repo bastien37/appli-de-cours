@@ -1,5 +1,5 @@
 /* Service worker : l'appli s'ouvre même hors ligne, avec les dernières données reçues. */
-const VERSION = 'carnet-v2';
+const VERSION = 'carnet-v3';
 const COQUILLE = ['./', 'index.html', 'css/style.css', 'js/app.js', 'manifest.webmanifest', 'icons/icone-192.png', 'icons/icone-512.png'];
 
 self.addEventListener('install', e => {
