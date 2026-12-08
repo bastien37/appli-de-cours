@@ -44,6 +44,7 @@ sys.path.insert(0, str(RACINE / "scripts"))
 import moodle as mdl  # noqa: E402
 import notifier  # noqa: E402
 import outlook  # noqa: E402
+import wifi  # noqa: E402
 import synchro as sy  # noqa: E402
 from aurion import Aurion, AurionErreur  # noqa: E402
 
@@ -52,7 +53,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "5"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "6"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -307,6 +308,25 @@ class Synchro:
             self.reveil.clear()
 
 
+def connecter_wifi() -> str:
+    r = COFFRE.reglages()
+    if not r.get("identifiant") or not COFFRE.lire("webaurion"):
+        raise wifi.WifiErreur("Enregistre d'abord tes identifiants WebAurion : ce sont les mêmes que pour le Wi-Fi.")
+    return wifi.connecter(r["identifiant"], COFFRE.lire("webaurion"))
+
+
+def surveiller_wifi():
+    """Reconnecte le Wi-Fi de l'école dès que le portail captif réapparaît (si l'option est activée)."""
+    import time
+    while True:
+        if COFFRE.reglages().get("wifi_auto") and wifi.etat() == "portail":
+            try:
+                print("[wifi]", connecter_wifi(), flush=True)
+            except wifi.WifiErreur as e:
+                print("[wifi]", e, flush=True)
+        time.sleep(60)
+
+
 def _erreur_reseau(e: Exception, site: str) -> str:
     if isinstance(e, urllib.error.HTTPError):
         return f"{site} répond {e.code} : le site est peut-être en maintenance."
@@ -443,6 +463,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
                 "moodle_connecte": bool(COFFRE.lire("moodle_jeton")), "moodle_ical": bool(COFFRE.lire("moodle_ical")),
                 "ntfy": r.get("ntfy", ""), "notif_windows": r.get("notif_windows", True), "windows": sys.platform == "win32",
                 "alertes_non_vues": sum(not a["vu"] for a in al),
+                "wifi_auto": bool(r.get("wifi_auto")),
                 "demarrage": bool(_raccourci_demarrage() and _raccourci_demarrage().exists()), **SYNCHRO.etat}
 
     def do_GET(self):
@@ -573,6 +594,14 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/outlook/categories":
             prog = sy.lire("programme.json", {"annees": []})
             return self._json(200, {"ok": True, "message": outlook.creer_categories(outlook.categories(prog), CONF)})
+        if chemin == "/api/wifi":
+            if "auto" in corps:
+                COFFRE.maj_reglages(wifi_auto=bool(corps["auto"]))
+                return self._json(200, {"ok": True, "message": "Reconnexion automatique " + ("activée" if corps["auto"] else "désactivée")})
+            try:
+                return self._json(200, {"ok": True, "message": connecter_wifi()})
+            except wifi.WifiErreur as e:
+                return self._json(200, {"ok": False, "message": str(e)})
         if chemin == "/api/demarrage":
             return self._json(200, {"ok": True, "message": regler_demarrage(bool(corps.get("actif")))})
         if chemin == "/api/arreter":
@@ -643,6 +672,7 @@ def main():
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--ouvrir", action="store_true", help="ouvre l'appli dans le navigateur")
     ap.add_argument("--jeton", help="lien moodlemobile://token=… renvoyé par Moodle")
+    ap.add_argument("--wifi", action="store_true", help="se connecte au Wi-Fi de l'école puis s'arrête")
     args = ap.parse_args()
     url = f"http://localhost:{args.port}"
 
@@ -650,6 +680,15 @@ def main():
         CONF.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(CONF / "serveur.log", "a", encoding="utf-8", buffering=1)
     _migrer()
+
+    if args.wifi:  # raccourci « Wi-Fi EAE » : pas besoin du serveur
+        try:
+            ok, msg = True, connecter_wifi()
+        except wifi.WifiErreur as e:
+            ok, msg = False, str(e)
+        notifier.windows("Wi-Fi de l'école", ("✓ " if ok else "✗ ") + msg)
+        print("[wifi]", msg)
+        return
 
     if args.jeton:  # appelé par Windows après la connexion Moodle
         try:
@@ -683,6 +722,7 @@ def main():
         print(f"Port {args.port} occupé par un autre programme ({e}). Essaie --port 8080.")
         sys.exit(1)
     threading.Thread(target=SYNCHRO.boucle, daemon=True).start()
+    threading.Thread(target=surveiller_wifi, daemon=True).start()
     print(f"Carnet de cours sur {url}  (Ctrl+C pour arrêter)", flush=True)
     print("Secrets :", "trousseau du système (keyring)" if keyring else f"{Coffre.fichier} (droits 600)", flush=True)
     if args.ouvrir:

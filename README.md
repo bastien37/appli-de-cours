@@ -12,6 +12,7 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 - **Planning dans Outlook** : `http://localhost:8000/planning.ics`, une catégorie de couleur par matière et « Contrôle » en rouge pour tous les contrôles. **Réglages › Planning dans Outlook › Créer les couleurs dans Outlook** crée les catégories dans Outlook classique.
 - **Recherche globale** (en haut) : cours, séances, salles, profs, devoirs, documents Moodle, notes.
 - **Heures** (onglet Cours) : heures faites et prévues par matière, cours / TD / contrôles, séances restantes.
+- **Wi-Fi de l'école** : connexion au portail captif avec tes identifiants WebAurion, par le bouton dans Réglages, l'icône **Wi-Fi EAE** du Bureau, ou automatiquement quand le portail réapparaît (option).
 - **Thème** clair, sombre ou automatique (Réglages › Apparence).
 - **Installable** (PWA) : depuis le navigateur, « Installer l'application ». Elle s'ouvre ensuite hors ligne avec les dernières données reçues.
 

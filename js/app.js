@@ -483,6 +483,8 @@ function srvCard(){
     ${SRV.identifiant ? `<div class="row" style="margin-top:14px">${etat}<span class="small">Dernière synchro : ${esc(quand)}</span></div><p class="small muted" style="margin:6px 0">${esc(SRV.webaurion?.message || '')}</p>
     <div class="row"><label for="s-int" style="margin:0">Toutes les</label><select id="s-int" style="width:auto">${[30, 60, 120, 240, 480, 1440].map(m => `<option value="${m}" ${SRV.intervalle_min === m ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select><button type="button" class="btn" id="s-now" ${SRV.en_cours ? 'disabled' : ''}>Synchroniser maintenant</button></div>` : ''}
     <p class="small muted" style="margin:14px 0 6px">Le serveur tourne en arrière-plan et synchronise même quand cette page est fermée.</p>
+    ${SRV.identifiant ? `<h3 style="margin:16px 0 6px">Wi-Fi de l'école</h3><p class="small muted" style="margin:0 0 8px">Mêmes identifiants que WebAurion.</p>
+    <div class="row" style="margin-bottom:8px"><button type="button" class="btn" id="w-co">Se connecter au Wi-Fi</button><label class="row" style="color:var(--ink);margin:0"><input type="checkbox" id="w-auto" ${SRV.wifi_auto ? 'checked' : ''}> Reconnecter automatiquement</label></div>` : ''}
     ${SRV.windows ? `<label class="row" style="color:var(--ink);margin:0 0 10px"><input type="checkbox" id="s-boot" ${SRV.demarrage ? 'checked' : ''}> Lancer le Carnet au démarrage de Windows</label>` : ''}<button type="button" class="btn danger" id="s-stop">Arrêter le serveur</button>
   </section>`;
 }
@@ -498,6 +500,8 @@ function bindSrv(){
     toast(r.message); await etatServeur(); render();
   };
   view.querySelector('#s-forget')?.addEventListener('click', async () => { await api('oublier'); await etatServeur(); toast('Identifiants effacés'); render(); });
+  view.querySelector('#w-co')?.addEventListener('click', async e => { e.target.disabled = true; const r = await api('wifi').catch(() => ({ message: 'Serveur injoignable' })); toast(r.message); e.target.disabled = false; });
+  view.querySelector('#w-auto')?.addEventListener('change', async e => { const r = await api('wifi', { auto: e.target.checked }); toast(r.message); await etatServeur(); });
   view.querySelector('#s-boot')?.addEventListener('change', async e => { const r = await api('demarrage', { actif: e.target.checked }); toast(r.message); await etatServeur(); });
   view.querySelector('#s-stop')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Confirmer l\'arrêt (plus de synchro)'; return; } await api('arreter').catch(() => {}); SRV = null; view.innerHTML = '<h2>Serveur arrêté</h2><p>Double-clique sur « Carnet de cours » pour le relancer.</p>'; });
   view.querySelector('#s-now')?.addEventListener('click', async () => { await api('synchroniser'); toast('Synchronisation lancée'); setTimeout(poll, 1500); });

@@ -50,4 +50,13 @@ foreach ($d in $dossiers) {
   $lnk.Save()
   Write-Host "Raccourci créé :" (Join-Path $d "Carnet de cours.lnk")
 }
+# Raccourci « Wi-Fi EAE » : connexion au portail Wi-Fi de l'école en un double-clic
+$wf = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "Wi-Fi EAE.lnk"))
+$wf.TargetPath = $uvw
+$wf.Arguments = "run --gui-script serveur.py --wifi"
+$wf.WorkingDirectory = $ici
+$wf.IconLocation = "$env:SystemRoot\System32\shell32.dll,17"
+$wf.Description = "Se connecter au Wi-Fi de l'école"
+$wf.Save()
+Write-Host "Raccourci créé : Wi-Fi EAE"
 Read-Host "Terminé. Appuie sur Entrée pour fermer"
