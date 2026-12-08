@@ -34,10 +34,12 @@ if ($actuel -and $actuel -notmatch 'serveur\.py') {
   Write-Host "Lien moodlemobile:// relié au Carnet de cours."
 }
 
-if (-not $Demarrage) { $Demarrage = (Read-Host "Lancer aussi le Carnet au démarrage de Windows ? (o/n)") -match '^[oOyY]' }
+if (-not $Demarrage) { $Demarrage = (Read-Host "Lancer aussi le Carnet au démarrage de Windows ? (o/N)") -match '^[oOyY]' }
 $shell = New-Object -ComObject WScript.Shell
 $dossiers = @([Environment]::GetFolderPath("Desktop"))
+$auDemarrage = Join-Path ([Environment]::GetFolderPath("Startup")) "Carnet de cours.lnk"
 if ($Demarrage) { $dossiers += [Environment]::GetFolderPath("Startup") }
+elseif (Test-Path $auDemarrage) { Remove-Item $auDemarrage; Write-Host "Lancement au démarrage de Windows retiré." }
 foreach ($d in $dossiers) {
   $lnk = $shell.CreateShortcut((Join-Path $d "Carnet de cours.lnk"))
   $lnk.TargetPath = $uvw

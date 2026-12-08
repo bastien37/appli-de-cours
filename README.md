@@ -9,6 +9,10 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 - **Cours** : une fiche par module, avec le cours Moodle correspondant, ses documents, tes prises de notes, les prochaines séances et un **dossier de révision** à télécharger.
 - **Nouveautés et alertes** : nouvelle note, contrôle ajouté, créneau ou salle modifiés, nouveau document ou devoir Moodle. Tu les vois dans l'appli, en notification Windows et, si tu veux, sur ton téléphone (ntfy).
 - **Révisions proposées** : avant chaque contrôle des trois semaines à venir, des séances sont placées dans tes TPA libres (ou en soirée), plus nombreuses pour les gros coefficients.
+- **Planning dans Outlook** : `http://localhost:8000/planning.ics`, une catégorie de couleur par matière et « Contrôle » en rouge pour tous les contrôles. **Réglages › Planning dans Outlook › Créer les couleurs dans Outlook** crée les catégories dans Outlook classique.
+- **Recherche globale** (en haut) : cours, séances, salles, profs, devoirs, documents Moodle, notes.
+- **Heures** (onglet Cours) : heures faites et prévues par matière, cours / TD / contrôles, séances restantes.
+- **Thème** clair, sombre ou automatique (Réglages › Apparence).
 - **Installable** (PWA) : depuis le navigateur, « Installer l'application ». Elle s'ouvre ensuite hors ligne avec les dernières données reçues.
 
 ## Lancer en un clic (Windows)
@@ -19,7 +23,7 @@ Tout passe par [uv](https://docs.astral.sh/uv/). Il installe lui-même Python et
    ```powershell
    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
    ```
-2. Fais un clic droit sur **`installer_raccourci.ps1`**, puis **Exécuter avec PowerShell**. Le script prépare l'environnement (`uv sync --script`) et crée l'icône **Carnet de cours** sur le Bureau. Il propose aussi de lancer l'appli au démarrage de Windows. Le raccourci appelle `uvw run --gui-script serveur.py --ouvrir`, c'est-à-dire uv sans fenêtre de console.
+2. Fais un clic droit sur **`installer_raccourci.ps1`**, puis **Exécuter avec PowerShell**. Le script prépare l'environnement (`uv sync --script`) et crée l'icône **Carnet de cours** sur le Bureau. Le lancement au démarrage de Windows est désactivé par défaut. Tu peux l'activer ou le désactiver dans **Réglages › Synchronisation**. Le raccourci appelle `uvw run --gui-script serveur.py --ouvrir`, c'est-à-dire uv sans fenêtre de console.
 3. Double-clique sur l'icône. Le serveur démarre en arrière-plan et l'appli s'ouvre dans le navigateur. Si le serveur tourne déjà, un double-clic ouvre simplement l'appli.
 
 Pour arrêter le serveur : **Réglages › Arrêter le serveur**. Son journal se trouve dans `%USERPROFILE%\.config\carnet-cours\serveur.log`. Sans raccourci, un double-clic sur **`Carnet de cours.bat`** fait la même chose.

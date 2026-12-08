@@ -43,6 +43,7 @@ CONF = Path(os.environ.get("CARNET_CONF", Path.home() / ".config" / "carnet-cour
 sys.path.insert(0, str(RACINE / "scripts"))
 import moodle as mdl  # noqa: E402
 import notifier  # noqa: E402
+import outlook  # noqa: E402
 import synchro as sy  # noqa: E402
 from aurion import Aurion, AurionErreur  # noqa: E402
 
@@ -51,7 +52,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "4"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "5"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -155,6 +156,22 @@ def _migrer():
 
 
 # ---------- synchronisation ----------
+def _module_de(prog: dict):
+    """Événement → nom du module (via les codes WebAurion du programme), selon le semestre de la date."""
+    codes = {}
+    for a in prog.get("annees", []):
+        for s in a["semestres"]:
+            for ue in s["ues"]:
+                for m in ue["modules"]:
+                    for c in m.get("aurion", []) or (ue.get("aurion", []) if m is ue["modules"][0] else []):
+                        codes.setdefault(c, []).append((s["debut"], s["fin"], m["nom"]))
+    def f(e):
+        cands = codes.get(e["code"], [])
+        d = e["debut"][:10]
+        return next((n for a, b, n in cands if a <= d <= b), cands[0][2] if cands else None)
+    return f
+
+
 def _titre_ev(prog: dict):
     codes = {}
     for a in prog.get("annees", []):
@@ -301,6 +318,30 @@ def _erreur_reseau(e: Exception, site: str) -> str:
 SYNCHRO = Synchro()
 
 
+# ---------- lancement au démarrage de Windows ----------
+def _raccourci_demarrage() -> Path | None:
+    if sys.platform != "win32" or not os.environ.get("APPDATA"):
+        return None
+    return Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Carnet de cours.lnk"
+
+
+def regler_demarrage(actif: bool) -> str:
+    lnk = _raccourci_demarrage()
+    if lnk is None:
+        return "Disponible seulement sous Windows."
+    if not actif:
+        lnk.unlink(missing_ok=True)
+        return "Le Carnet ne se lancera plus au démarrage de Windows."
+    uvw = shutil.which("uvw") or str(Path.home() / ".local" / "bin" / "uvw.exe")
+    ps = ("$s=New-Object -ComObject WScript.Shell;$l=$s.CreateShortcut($env:CARNET_LNK);$l.TargetPath=$env:CARNET_UVW;"
+          "$l.Arguments='run --gui-script serveur.py';$l.WorkingDirectory=$env:CARNET_DIR;$l.Save()")
+    import subprocess
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], timeout=20, capture_output=True,
+                   env={**os.environ, "CARNET_LNK": str(lnk), "CARNET_UVW": uvw, "CARNET_DIR": str(RACINE)},
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return "Le Carnet se lancera au démarrage de Windows (sans ouvrir le navigateur)." if lnk.exists() else "Échec de la création du raccourci."
+
+
 # ---------- données perso (sauvegarde côté serveur) ----------
 def sauver_perso(d: dict):
     sy.ecrire("perso.json", d)
@@ -401,11 +442,23 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         return {"serveur": True, "version": VERSION, "identifiant": r.get("identifiant"), "intervalle_min": SYNCHRO.intervalle,
                 "moodle_connecte": bool(COFFRE.lire("moodle_jeton")), "moodle_ical": bool(COFFRE.lire("moodle_ical")),
                 "ntfy": r.get("ntfy", ""), "notif_windows": r.get("notif_windows", True), "windows": sys.platform == "win32",
-                "alertes_non_vues": sum(not a["vu"] for a in al), **SYNCHRO.etat}
+                "alertes_non_vues": sum(not a["vu"] for a in al),
+                "demarrage": bool(_raccourci_demarrage() and _raccourci_demarrage().exists()), **SYNCHRO.etat}
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         chemin, q = u.path, urllib.parse.parse_qs(u.query)
+        if chemin == "/planning.ics":
+            prog = sy.lire("programme.json", {"annees": []})
+            evs = [e for e in sy.lire("planning.json", {"evenements": []})["evenements"]
+                   if e["code"] not in ("COUL",) and e["debut"] >= (dt.date.today() - dt.timedelta(days=60)).isoformat()]
+            corps = outlook.ics(evs, _titre_ev(prog), _module_de(prog), prog).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/calendar; charset=utf-8")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
         if chemin == "/api/etat":
             return self._json(200, self._etat())
         if chemin == "/api/alertes":
@@ -517,6 +570,11 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/alertes/vu":
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
+        if chemin == "/api/outlook/categories":
+            prog = sy.lire("programme.json", {"annees": []})
+            return self._json(200, {"ok": True, "message": outlook.creer_categories(outlook.categories(prog), CONF)})
+        if chemin == "/api/demarrage":
+            return self._json(200, {"ok": True, "message": regler_demarrage(bool(corps.get("actif")))})
         if chemin == "/api/arreter":
             self._json(200, {"ok": True, "message": "Serveur arrêté"})
             threading.Thread(target=self.server.shutdown, daemon=True).start()

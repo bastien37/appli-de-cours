@@ -198,6 +198,40 @@ function dayMobile(days){
     <div class="mlist">${reste.length ? reste.map(ligne).join('') : '<p class="muted small" style="padding:12px">Rien d\'autre aujourd\'hui.</p>'}</div>`;
 }
 
+/* ---------- statistiques d'heures ---------- */
+const seancesDe = (m, ue, evs) => evs.filter(ev => { const l = evLink(ev); return l?.mod === m.id || (!l?.mod && l?.ue === ue.id && ue.modules[0].id === m.id); });
+const duree = ev => isAllDay(ev) ? 0 : (dt(ev.fin) - dt(ev.debut)) / 36e5;
+const fh = h => (Math.round(h * 2) / 2).toString().replace('.', ',') + ' h';
+function heuresHtml(sem, evs){
+  // les modules d'un semestre débordent sur l'autre (S6 commence en janvier) : on les suit par module, pas par date
+  const now = new Date(), reels = evs.filter(e => !e.perso);
+  const ligne = (nom, liste, sous = '') => {
+    const fait = liste.filter(e => dt(e.fin) <= now), tot = liste.reduce((a, e) => a + duree(e), 0), h = fait.reduce((a, e) => a + duree(e), 0);
+    const parType = ['CM', 'TD_TP'].map(t => liste.filter(e => e.type === t).reduce((a, e) => a + duree(e), 0));
+    const ctrl = liste.filter(isExam).length, reste = liste.length - fait.length;
+    return `<tr><td><b>${esc(nom)}</b>${sous ? `<div class="small muted">${esc(sous)}</div>` : ''}</td>
+      <td class="num">${fh(h)} / ${fh(tot)}<div class="bar" style="margin-top:4px"><i style="width:${tot ? Math.round(100 * h / tot) : 0}%"></i></div></td>
+      <td class="num">${parType[0] ? fh(parType[0]) : '—'}</td><td class="num">${parType[1] ? fh(parType[1]) : '—'}</td>
+      <td class="num">${ctrl || '—'}</td><td class="num">${reste ? reste + ' séance' + (reste > 1 ? 's' : '') : '<span class="muted">terminé</span>'}</td></tr>`;
+  };
+  const lignes = sem.ues.filter(ue => !ue.horsUE).flatMap(ue => ue.modules.filter(m => !U.exclus.includes(m.id)).map(m => [m, seancesDe(m, ue, reels), ue])).filter(([, l]) => l.length);
+  const pris = new Set(lignes.flatMap(([, l]) => l));
+  const autres = {};
+  reels.filter(e => !pris.has(e) && !evLink(e)?.mod && duree(e) && e.debut.slice(0, 10) >= sem.debut && e.debut.slice(0, 10) <= sem.fin).forEach(e => (autres[evTitle(e)] ||= []).push(e));
+  const dansSem = [...pris, ...Object.values(autres).flat()];
+  const total = dansSem.filter(e => duree(e) && e.code !== 'TPA'), fait = total.filter(e => dt(e.fin) <= now);
+  const debut = D.planning.evenements[0]?.debut;
+  return `<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:18px">
+      <div class="kpi blue"><b>${fh(fait.reduce((a, e) => a + duree(e), 0))}</b><span>faites sur ${fh(total.reduce((a, e) => a + duree(e), 0))} au planning (hors TPA)</span></div>
+      <div class="kpi"><b>${total.length - fait.length}</b><span>séances restantes en ${esc(sem.id)}</span></div>
+      <div class="kpi"><b>${dansSem.filter(e => isExam(e) && dt(e.fin) > now).length}</b><span>contrôles à venir</span></div></div>
+    <div class="scroll"><table class="stack heures"><thead><tr><th>Matière</th><th>Faites / prévues</th><th>Cours</th><th>TD/TP</th><th>Contrôles</th><th>Reste</th></tr></thead><tbody>
+      ${lignes.map(([m, l, ue]) => ligne(m.nom, l, ue.nom)).join('')}
+      ${Object.entries(autres).sort((a, b) => b[1].length - a[1].length).map(([n, l]) => ligne(n, l)).join('')}
+    </tbody></table></div>
+    <p class="small muted">Calculé à partir du planning WebAurion${debut ? `, dont l'historique commence le ${esc(shortDate(dt(debut)))}` : ''} : les séances plus anciennes ne sont pas comptées.</p>`;
+}
+
 /* ---------- notes & moyennes ---------- */
 function grades(){
   U.rattach ||= {};
@@ -380,16 +414,39 @@ const VIEWS = {
     const sems = IDX.sems.filter(s => s.annee === cur.annee || s.id === U.courseSem);
     const sem = semById(U.courseSem), now = new Date(), evs = allEvents();
     const cards = sem.ues.filter(ue => !ue.horsUE).flatMap(ue => ue.modules.filter(m => !U.exclus.includes(m.id)).map(m => {
-      const mine = evs.filter(ev => evLink(ev)?.mod === m.id || (!evLink(ev)?.mod && evLink(ev)?.ue === ue.id && ue.modules.length && ue.modules[0].id === m.id));
+      const mine = seancesDe(m, ue, evs);
       const next = mine.find(ev => dt(ev.fin) > now), left = mine.filter(ev => dt(ev.debut) > now).length;
       const a = modAvg(m.id, G), t = openTasks().filter(x => x.module === m.id).length, c = U.cours[m.id] || {};
       return `<button class="card course" data-course="${m.id}"><span class="small muted">UE ${esc(ue.id)} · ${esc(ue.nom)}</span><h3>${esc(m.nom)}</h3>
         <div class="small">${next ? 'Prochaine séance : <b>' + esc(shortDate(dt(next.debut))) + '</b> ' + hm(next.debut) : '<span class="muted">Plus de séance au planning</span>'}</div>
         <div class="meta"><span class="chip">coef. ${m.coef}</span>${m.eval ? `<span class="chip grey">${esc(m.eval)}</span>` : ''}${left ? `<span class="chip grey">${left} séance${left > 1 ? 's' : ''} à venir</span>` : ''}${a.avg != null ? `<span class="chip ok">${fmt(a.avg)}</span>` : ''}${t ? `<span class="chip red">${t} devoir${t > 1 ? 's' : ''}</span>` : ''}${c.moodle ? '<span class="chip grey">Moodle</span>' : ''}</div></button>`;
     })).join('');
-    return `<div class="spread"><h2>Mes cours · ${esc(sem.id)}</h2><div class="seg" role="group">${sems.map(s => `<button data-csem="${s.id}" aria-pressed="${s.id === U.courseSem}">${s.id}</button>`).join('')}</div></div>
-      <div class="grid">${cards}</div>
+    const modes = `<div class="seg" role="group" aria-label="Affichage">${[['fiches', 'Fiches'], ['heures', 'Heures']].map(([k, l]) => `<button data-cmode="${k}" aria-pressed="${(U.courseMode || 'fiches') === k}">${l}</button>`).join('')}</div>`;
+    return `<div class="spread"><h2>Mes cours · ${esc(sem.id)}</h2><div class="row">${modes}<div class="seg" role="group">${sems.map(s => `<button data-csem="${s.id}" aria-pressed="${s.id === U.courseSem}">${s.id}</button>`).join('')}</div></div></div>
+      ${U.courseMode === 'heures' ? heuresHtml(sem, evs) : `<div class="grid">${cards}</div>`}
       <p class="small muted" style="margin-top:18px">Les systèmes embarqués (code ESYSEMB) sont rattachés au premier module de l'UE 5-9 : le planning ne distingue pas les deux modules.</p>`;
+  },
+
+  recherche(){
+    const q = norm(RQ).trim();
+    if (q.length < 2) return '<h2>Recherche</h2><p class="muted">Tape au moins deux lettres dans la barre de recherche.</p>';
+    const ok = (...t) => q.split(/\s+/).every(w => norm(t.join(' ')).includes(w));
+    const mods = Object.values(IDX.mods).filter(m => ok(m.nom, m.ue, IDX.ues[m.ue].nom, m.eval || '', (U.cours[m.id] || {}).notes || '')).slice(0, 12);
+    const evs = allEvents().filter(e => ok(evTitle(e), e.salle || '', e.intervenant || '', e.description || '', e.code, shortDate(dt(e.debut)))).slice(0, 30);
+    const now = new Date(), futurs = evs.filter(e => dt(e.fin) > now), passes = evs.filter(e => dt(e.fin) <= now).reverse();
+    const taches = U.taches.filter(t => ok(t.titre, t.details || '', IDX.mods[t.module]?.nom || '')).slice(0, 12);
+    const docs = (D.moodle?.cours || []).flatMap(c => c.fichiers.map(f => ({ ...f, c }))).filter(f => ok(f.nom, f.titre || '', f.section || '', f.c.nom)).slice(0, 20);
+    const notes = grades().filter(g => ok(g.libelle || '', g.code || '', IDX.mods[g.module]?.nom || '')).slice(0, 12);
+    const bloc = (titre, n, html) => n ? `<h3 class="group-h">${titre} · ${n}</h3>${html}` : '';
+    const total = mods.length + evs.length + taches.length + docs.length + notes.length;
+    return `<div class="spread"><h2>« ${esc(RQ)} »</h2><span class="muted">${total} résultat${total > 1 ? 's' : ''}</span></div>
+      ${bloc('Cours', mods.length, `<div class="grid">${mods.map(m => `<button class="card course" data-course="${m.id}"><span class="small muted">${esc(m.sem)} · UE ${esc(m.ue)}</span><h3>${esc(m.nom)}</h3></button>`).join('')}</div>`)}
+      ${bloc('Séances à venir', futurs.length, `<div class="card">${futurs.map(e => evRow(e, { withDate: true })).join('')}</div>`)}
+      ${bloc('Devoirs', taches.length, taches.map(taskRow).join(''))}
+      ${bloc('Documents Moodle', docs.length, docs.map(f => `<div class="task" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${safeUrl(f.page) ? `<a href="${esc(f.page)}" target="_blank" rel="noopener">${esc(f.nom)}</a>` : esc(f.nom)}</div><div class="small muted">${esc(f.c.nom)} · ${esc(f.section || '')}</div></div><div class="d">${esc(f.modifie.slice(0, 10).split('-').reverse().join('/'))}</div></div>`).join(''))}
+      ${bloc('Notes', notes.length, notes.map(g => `<div class="task" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(g.libelle || g.code)}</div><div class="small muted">${esc(IDX.mods[g.module]?.nom || 'Non rattachée')}</div></div><div class="d"><b>${fmt(g.note)}</b></div></div>`).join(''))}
+      ${bloc('Séances passées', passes.length, `<div class="card">${passes.map(e => evRow(e, { withDate: true, noPast: true })).join('')}</div>`)}
+      ${total ? '' : '<p class="muted">Aucun résultat.</p>'}`;
   },
 
   reglages(){
@@ -400,6 +457,8 @@ const VIEWS = {
         <label for="r-wa">Adresse de WebAurion</label><input type="url" id="r-wa" value="${esc(U.webaurion)}">
         <div class="row" style="margin-top:12px"><button class="btn primary" id="r-save">Enregistrer</button>${safeUrl(U.webaurion) ? `<a class="btn" href="${esc(safeUrl(U.webaurion))}" target="_blank" rel="noopener">Ouvrir WebAurion</a>` : ''}${safeUrl(U.moodle) ? `<a class="btn" href="${esc(safeUrl(U.moodle))}" target="_blank" rel="noopener">Ouvrir Moodle</a>` : ''}</div></section>
       ${srvCard()}${moodleCard()}${notifCard()}
+      <section class="card"><h3>Apparence</h3><div class="seg" role="group" aria-label="Thème">${[['clair', 'light'], ['sombre', 'dark'], ['auto', 'auto']].map(([l, k]) => `<button data-theme-set="${k}" aria-pressed="${(U.theme || 'auto') === k}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div><p class="small muted">« Auto » suit le réglage de Windows.</p></section>
+      ${outlookCard()}
       <section class="card"><h3>Sauvegarde</h3><p class="small muted">Tes devoirs, notes de cours, liens et notes ajoutées sont gardés dans ce navigateur. Exporte-les pour les transférer sur un autre appareil.</p>
         <div class="row"><button class="btn" id="r-exp">Exporter (JSON)</button><label class="btn" style="margin:0;color:var(--ink)">Importer<input type="file" id="r-imp" accept="application/json" hidden></label><button class="btn danger" id="r-reset">Tout effacer</button></div></section>
       <section class="card"><h3>Données officielles</h3><p class="small">Programme : ${esc(D.prog.parcours)}.<br>Notes WebAurion : ${D.notes.notes.length} notes, mises à jour le ${esc(D.notes.extrait_le.split('-').reverse().join('/'))}.<br>Planning : ${D.planning.evenements.length ? `${D.planning.evenements.length} créneaux, du ${esc(shortDate(dt(D.planning.evenements[0].debut)))} au ${esc(shortDate(dt(D.planning.evenements.at(-1).debut)))}` : 'pas encore synchronisé'}</p><p class="small muted">${SRV ? 'Mises à jour automatiquement par le serveur local.' : 'Lance <code>uv run serveur.py</code> pour les mettre à jour automatiquement.'}</p></section></div>
@@ -423,7 +482,8 @@ function srvCard(){
     <div class="row" style="margin-top:10px"><button class="btn primary">${SRV.identifiant ? 'Mettre à jour' : 'Se connecter'}</button>${SRV.identifiant ? '<button type="button" class="btn danger" id="s-forget">Oublier</button>' : ''}</div></form>
     ${SRV.identifiant ? `<div class="row" style="margin-top:14px">${etat}<span class="small">Dernière synchro : ${esc(quand)}</span></div><p class="small muted" style="margin:6px 0">${esc(SRV.webaurion?.message || '')}</p>
     <div class="row"><label for="s-int" style="margin:0">Toutes les</label><select id="s-int" style="width:auto">${[30, 60, 120, 240, 480, 1440].map(m => `<option value="${m}" ${SRV.intervalle_min === m ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select><button type="button" class="btn" id="s-now" ${SRV.en_cours ? 'disabled' : ''}>Synchroniser maintenant</button></div>` : ''}
-    <p class="small muted" style="margin:14px 0 6px">Le serveur tourne en arrière-plan et synchronise même quand cette page est fermée.</p><button type="button" class="btn danger" id="s-stop">Arrêter le serveur</button>
+    <p class="small muted" style="margin:14px 0 6px">Le serveur tourne en arrière-plan et synchronise même quand cette page est fermée.</p>
+    ${SRV.windows ? `<label class="row" style="color:var(--ink);margin:0 0 10px"><input type="checkbox" id="s-boot" ${SRV.demarrage ? 'checked' : ''}> Lancer le Carnet au démarrage de Windows</label>` : ''}<button type="button" class="btn danger" id="s-stop">Arrêter le serveur</button>
   </section>`;
 }
 function bindSrv(){
@@ -438,6 +498,7 @@ function bindSrv(){
     toast(r.message); await etatServeur(); render();
   };
   view.querySelector('#s-forget')?.addEventListener('click', async () => { await api('oublier'); await etatServeur(); toast('Identifiants effacés'); render(); });
+  view.querySelector('#s-boot')?.addEventListener('change', async e => { const r = await api('demarrage', { actif: e.target.checked }); toast(r.message); await etatServeur(); });
   view.querySelector('#s-stop')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Confirmer l\'arrêt (plus de synchro)'; return; } await api('arreter').catch(() => {}); SRV = null; view.innerHTML = '<h2>Serveur arrêté</h2><p>Double-clique sur « Carnet de cours » pour le relancer.</p>'; });
   view.querySelector('#s-now')?.addEventListener('click', async () => { await api('synchroniser'); toast('Synchronisation lancée'); setTimeout(poll, 1500); });
   view.querySelector('#s-int')?.addEventListener('change', async e => { await api('reglages', { intervalle_min: +e.target.value }); await etatServeur(); toast('Intervalle enregistré'); });
@@ -555,6 +616,18 @@ function notifCard(){
     <p class="small muted">Installe l'appli ntfy, abonne-toi à un nom long et difficile à deviner : quiconque le connaît voit tes alertes.</p>
     <button class="btn" id="n-test">Envoyer une notification de test</button></section>`;
 }
+function outlookCard(){
+  if (!SRV) return '';
+  const url = location.origin + '/planning.ics';
+  return `<section class="card"><h3>Planning dans Outlook</h3>
+    <p class="small">Une couleur par matière, et <b style="color:var(--red)">rouge pour tous les contrôles</b>, avec un rappel la veille.</p>
+    <ol class="small" style="padding-left:18px;margin:8px 0">
+      <li>Ouvre Outlook, puis clique sur <b>Créer les couleurs dans Outlook</b>.</li>
+      <li>Dans Outlook : <b>Fichier › Paramètres du compte › Paramètres du compte › Calendriers Internet › Nouveau</b>, colle l'adresse ci-dessous, puis valide.</li></ol>
+    <div class="row"><input type="text" id="o-url" readonly value="${esc(url)}" style="flex:1 1 220px"><button class="btn" id="o-copy">Copier</button></div>
+    <div class="row" style="margin-top:10px">${SRV.windows ? '<button class="btn primary" id="o-cats">Créer les couleurs dans Outlook</button>' : ''}<a class="btn" href="planning.ics" download="carnet-de-cours.ics">Télécharger le fichier .ics</a></div>
+    <p class="small muted">Outlook met le calendrier à jour quand le Carnet est lancé. Il ne démarre plus avec Windows : ouvre-le de temps en temps.</p></section>`;
+}
 function bindMoodleNotif(){
   const $ = s => view.querySelector(s);
   $('#m-co')?.addEventListener('click', async () => {
@@ -653,6 +726,13 @@ function eventForm(){
   });
 }
 
+/* ---------- recherche & thème ---------- */
+let RQ = '';
+const champ = document.getElementById('q');
+champ?.addEventListener('input', () => { RQ = champ.value; if (route() !== 'recherche') location.hash = 'recherche'; else render(); });
+champ?.addEventListener('keydown', e => { if (e.key === 'Escape') { champ.value = RQ = ''; history.back(); } });
+function appliquerTheme(){ if (U.theme && U.theme !== 'auto') document.documentElement.dataset.theme = U.theme; else delete document.documentElement.dataset.theme; }
+
 /* ---------- rendu & évènements ---------- */
 function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : 'aujourdhui'; }
 function render(){
@@ -666,6 +746,7 @@ function render(){
   view.querySelectorAll('#hide-light').forEach(c => c.onchange = e => { U.hideLight = e.target.checked; save(); render(); });
   view.querySelectorAll('[data-addev]').forEach(b => b.onclick = eventForm);
   view.querySelectorAll('[data-sem]').forEach(b => b.onclick = () => { U.noteSem = b.dataset.sem; save(); render(); });
+  view.querySelectorAll('[data-cmode]').forEach(b => b.onclick = () => { U.courseMode = b.dataset.cmode; save(); render(); });
   view.querySelectorAll('[data-csem]').forEach(b => b.onclick = () => { U.courseSem = b.dataset.csem; save(); render(); });
   $('#show-sim')?.addEventListener('change', e => { U.showSim = e.target.checked; save(); render(); });
   view.querySelectorAll('[data-rattach]').forEach(sel => sel.onchange = () => { if (!sel.value) return; U.rattach[sel.dataset.rattach] = sel.value; save(); toast('Note rattachée'); render(); });
@@ -676,6 +757,10 @@ function render(){
   view.querySelectorAll('[data-course]').forEach(b => b.onclick = () => showCourse(b.dataset.course));
   view.querySelectorAll('[data-excl]').forEach(c => c.onchange = () => { U.exclus = c.checked ? [...U.exclus, c.dataset.excl] : U.exclus.filter(x => x !== c.dataset.excl); save(); });
   bindSrv(); bindMoodleNotif(); bindRevisions();
+  view.querySelectorAll('table.stack').forEach(t => { const h = [...t.tHead.rows[0].cells].map(c => c.textContent); t.querySelectorAll('tbody tr').forEach(r => [...r.cells].forEach((c, i) => c.dataset.l = h[i] || '')); });
+  view.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { U.theme = b.dataset.themeSet; save(); appliquerTheme(); render(); });
+  $('#o-copy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#o-url').value); toast('Adresse copiée'); } catch(e) { $('#o-url').select(); } });
+  $('#o-cats')?.addEventListener('click', async e => { e.target.disabled = true; e.target.textContent = 'Création dans Outlook…'; const r = await api('outlook/categories').catch(() => ({ message: 'Serveur injoignable' })); toast(r.message); e.target.disabled = false; e.target.textContent = 'Créer les couleurs dans Outlook'; });
   $('#al-vu')?.addEventListener('click', alertesVues);
   view.querySelectorAll('[data-mfait]').forEach(c => c.onchange = () => { U.moodleFait = c.checked ? [...U.moodleFait, c.dataset.mfait] : U.moodleFait.filter(x => x !== c.dataset.mfait); save(); render(); });
   $('#r-save')?.addEventListener('click', () => { const m = $('#r-moodle').value.trim(), w = $('#r-wa').value.trim(); if ((m && !safeUrl(m)) || (w && !safeUrl(w))) return toast('Les adresses doivent commencer par https://'); U.moodle = m; U.webaurion = w; save(); toast('Enregistré'); render(); });
@@ -692,7 +777,7 @@ async function init(){
     view.innerHTML = `<h2>Données introuvables</h2><p>Impossible de lire <code>data/${esc(e.message)}.json</code>.</p><p>Le programme (UE, modules, coefficients) vient du règlement des études : il ne se récupère pas sur WebAurion et n'est pas dans le dépôt Git. Copie ton <code>programme.json</code> dans le dossier <code>data/</code>. Les notes et le planning, eux, sont générés par la synchronisation WebAurion.</p><p class="muted">Ouvre aussi l'appli via un petit serveur web (voir README), pas en double-cliquant sur le fichier.</p>`;
     return;
   }
-  loadUser(); await etatServeur(); buildIndex();
+  loadUser(); appliquerTheme(); await etatServeur(); buildIndex();
   if (SRV) {
     try { await loadData(); } catch(e) {}
     const p = await fetch('api/perso', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
