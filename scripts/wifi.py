@@ -29,22 +29,31 @@ def etat(test: str = TEST, timeout: int = 6) -> str:
         return "hors ligne"
 
 
+journal: list[str] = []  # dernières réponses du portail (sans le mot de passe), pour le diagnostic
+
+
 def connecter(login: str, mot_de_passe: str, portail: str = PORTAIL, numero: str = NUMERO, timeout: int = 15) -> str:
+    journal.clear()
     jar = http.cookiejar.CookieJar()
     web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     h = {"User-Agent": UA}
     try:
         web.open(urllib.request.Request(f"{portail}/{numero}/portal/", headers=h), timeout=timeout).read()
+        api = {**h, "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest",
+               "Origin": portail, "Referer": f"{portail}/{numero}/portal/"}
+        # la page du portail appelle « init » avant tout : c'est là qu'il reconnaît l'appareil (IP, MAC)
+        init = web.open(urllib.request.Request(f"{portail}/portal_api.php", data=b"action=init&free_urls=", headers=api), timeout=timeout)
+        journal.append("init → " + init.read(300).decode("utf-8", "replace").replace("\n", " "))
         corps = urllib.parse.urlencode({"action": "authenticate", "login": login, "password": mot_de_passe,
                                         "policy_accept": "true", "from_ajax": "true", "wispr_mode": "false"}).encode()
-        req = urllib.request.Request(f"{portail}/portal_api.php", data=corps, headers={
-            **h, "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest",
-            "Origin": portail, "Referer": f"{portail}/{numero}/portal/"})
-        with web.open(req, timeout=timeout) as r:
-            rep = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        with web.open(urllib.request.Request(f"{portail}/portal_api.php", data=corps, headers=api), timeout=timeout) as r:
+            brut = r.read().decode("utf-8", "replace")
+        journal.append("authenticate → " + brut[:400])
+        rep = json.loads(brut or "{}")
     except json.JSONDecodeError:
         raise WifiErreur("Réponse du portail Wi-Fi illisible : le portail a peut-être changé.")
     except Exception as e:
+        journal.append(f"erreur {e!r}"[:300])
         raise WifiErreur(f"Portail Wi-Fi injoignable ({e.__class__.__name__}) : es-tu bien sur le Wi-Fi de l'école ?")
     if rep.get("type") == "CONNECT" and rep.get("step") == "FEEDBACK":
         return "Connecté au Wi-Fi de l'école."

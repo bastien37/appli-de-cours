@@ -23,6 +23,11 @@ class Portail(BaseHTTPRequestHandler):
 
     def do_POST(self):
         d = urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        if d.get("action") == ["init"]:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"step":"LOGIN"}')
+            return
         RECU.update(d, cookie=self.headers.get("Cookie"))
         ok = d.get("password") == ["bon"]
         rep = {"step": "FEEDBACK", "type": "CONNECT", "user": {"login": {"value": d["login"][0]}}} if ok else {"error": {"message": "<b>Mot de passe invalide</b>"}}
@@ -42,6 +47,7 @@ def portail():
 def test_connexion(portail):
     assert wifi.connecter("moi@ecole-air.fr", "bon", portail) == "Connecté au Wi-Fi de l'école."
     assert RECU["action"] == ["authenticate"] and RECU["policy_accept"] == ["true"] and "PHPSESSID=abc" in RECU["cookie"]
+    assert "bon" not in " ".join(wifi.journal) and "authenticate" in " ".join(wifi.journal)
     with pytest.raises(wifi.WifiErreur, match="Mot de passe invalide"):
         wifi.connecter("moi@ecole-air.fr", "faux", portail)
 

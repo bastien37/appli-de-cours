@@ -53,7 +53,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "6"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "7"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -312,7 +312,10 @@ def connecter_wifi() -> str:
     r = COFFRE.reglages()
     if not r.get("identifiant") or not COFFRE.lire("webaurion"):
         raise wifi.WifiErreur("Enregistre d'abord tes identifiants WebAurion : ce sont les mêmes que pour le Wi-Fi.")
-    return wifi.connecter(r["identifiant"], COFFRE.lire("webaurion"))
+    try:
+        return wifi.connecter(r["identifiant"], COFFRE.lire("webaurion"))
+    finally:
+        print(f"[wifi] {dt.datetime.now():%H:%M:%S} réseau : {wifi.etat()} | " + " | ".join(wifi.journal), flush=True)
 
 
 def surveiller_wifi():
