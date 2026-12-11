@@ -48,7 +48,7 @@ import moodle as mdl  # noqa: E402
 import notifier  # noqa: E402
 import outlook  # noqa: E402
 import wifi  # noqa: E402
-import graph  # noqa: E402
+import doublons as regle  # noqa: E402
 import synchro as sy  # noqa: E402
 from aurion import Aurion, AurionErreur  # noqa: E402
 
@@ -57,7 +57,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "11"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "12"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -314,38 +314,6 @@ class Synchro:
             self.reveil.clear()
 
 
-def jeton_microsoft() -> str:
-    rt = COFFRE.lire("ms_refresh")
-    if not rt:
-        raise graph.GraphErreur("Connecte d'abord ton compte Microsoft (Réglages › Planning dans Outlook).")
-    d = graph.rafraichir(rt)
-    if d.get("refresh_token"):
-        COFFRE.ecrire("ms_refresh", d["refresh_token"])
-    return d["access_token"]
-
-
-def doublons_microsoft(supprimer: bool) -> dict:
-    try:
-        jeton = jeton_microsoft()
-        maintenant = dt.datetime.now()
-        groupes = graph.doublons(graph.evenements(jeton, maintenant.strftime("%Y-%m-%dT%H:%M:%S"),
-                                                  (maintenant + dt.timedelta(days=400)).strftime("%Y-%m-%dT%H:%M:%S")))
-        a_suppr = [e for g in groupes for e in g[1:]]
-        if supprimer:
-            for e in a_suppr:
-                graph.supprimer(jeton, e["id"])
-        ex = [f"{g[0].get('subject')} — {g[0]['start']['dateTime'][8:10]}/{g[0]['start']['dateTime'][5:7]} "
-              f"{g[0]['start']['dateTime'][11:16]} (x{len(g)})" for g in groupes[:5]]
-        return {"ok": True, "doublons": len(a_suppr), "exemples": ex}
-    except graph.GraphErreur as e:
-        return {"ok": False, "message": str(e)}
-    except Exception as e:
-        return {"ok": False, "message": _erreur_reseau(e, "Microsoft")}
-
-
-CONNEXIONS_MS: dict[str, tuple[str, str]] = {}  # état → (vérificateur, adresse de retour), en mémoire seulement
-
-
 def envoyer_outlook() -> str:
     prog = sy.lire("programme.json", {"annees": []})
     debut = (dt.date.today() - dt.timedelta(days=30)).isoformat()
@@ -513,28 +481,12 @@ class Gestionnaire(SimpleHTTPRequestHandler):
                 "moodle_connecte": bool(COFFRE.lire("moodle_jeton")), "moodle_ical": bool(COFFRE.lire("moodle_ical")),
                 "ntfy": r.get("ntfy", ""), "notif_windows": r.get("notif_windows", True), "windows": sys.platform == "win32",
                 "alertes_non_vues": sum(not a["vu"] for a in al),
-                "microsoft_connecte": bool(COFFRE.lire("ms_refresh")), "ms_message": r.get("ms_message"),
                 "wifi_auto": bool(r.get("wifi_auto")), "outlook_auto": bool(r.get("outlook_auto")),
                 "demarrage": bool(_raccourci_demarrage() and _raccourci_demarrage().exists()), **SYNCHRO.etat}
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         chemin, q = u.path, urllib.parse.parse_qs(u.query)
-        if chemin == "/" and "state" in q:  # retour de la page de connexion Microsoft
-            etat = q["state"][0]
-            if etat in CONNEXIONS_MS:
-                verif, retour = CONNEXIONS_MS.pop(etat)
-                try:
-                    if "code" not in q:
-                        raise graph.GraphErreur(graph._explication({"error_description": (q.get("error_description") or ["Connexion annulée"])[0]}))
-                    COFFRE.ecrire("ms_refresh", graph.echanger_code(q["code"][0], retour, verif)["refresh_token"])
-                    COFFRE.maj_reglages(ms_message="Compte Microsoft connecté.")
-                except Exception as e:
-                    COFFRE.maj_reglages(ms_message=str(e))
-            self.send_response(302)
-            self.send_header("Location", "/#reglages")
-            self.end_headers()
-            return
         if chemin == "/planning.ics":
             prog = sy.lire("programme.json", {"annees": []})
             evs = [e for e in sy.lire("planning.json", {"evenements": []})["evenements"]
@@ -657,21 +609,8 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/alertes/vu":
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
-        if chemin == "/api/microsoft/connecter":
-            retour = f"http://localhost:{self.server.server_address[1]}"
-            lien, etat, verif = graph.lien_connexion(retour)
-            CONNEXIONS_MS.clear()
-            CONNEXIONS_MS[etat] = (verif, retour)
-            COFFRE.maj_reglages(ms_message="En attente de ta connexion…")
-            return self._json(200, {"ok": True, "url": lien})
-        if chemin == "/api/microsoft/oublier":
-            COFFRE.effacer("ms_refresh")
-            COFFRE.maj_reglages(ms_message=None)
-            return self._json(200, {"ok": True, "message": "Compte Microsoft déconnecté"})
-        if chemin == "/api/outlook/doublons" and COFFRE.lire("ms_refresh"):  # nouvel Outlook / Microsoft 365
-            return self._json(200, doublons_microsoft(bool(corps.get("supprimer"))))
-        if chemin == "/api/outlook/doublons":  # Outlook classique : même règle que graph.doublons, sur les rendez-vous à venir
-            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"), graph.doublons))
+        if chemin == "/api/outlook/doublons":  # Outlook classique : règle de scripts/doublons.py, sur les rendez-vous à venir
+            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"), regle.doublons))
         if chemin == "/api/outlook":
             if "auto" in corps:
                 COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))
