@@ -10,11 +10,16 @@ def test_doublons():
     evs = [ev("a", cree="2026-12-01"), ev("b", lieu="TPR"), ev("c", sujet="  réseaux   avancés", cats=["Réseaux avancés"]),
            ev("d", debut="2026-12-15T10:15:00.0000000"), ev("e", type_="occurrence"), ev("f", type_="occurrence")]
     (g,) = regle.doublons(evs)
-    assert [e["id"] for e in g] == ["c", "b", "a"]  # catégorie, puis lieu, puis le plus ancien
+    assert [e["id"] for e in g] == ["c", "a", "b"]  # lieu le plus court gardé ; à égalité catégorie, puis le plus ancien
 
 
 def test_titre_prefixe():
     evs = [ev("a", sujet="Réseaux avancés"), ev("b", sujet="Réseaux avancés (téléphonie, GSM, VoIP)", lieu="TPR"),
            ev("c", sujet="Sport"), ev("d", sujet="Réseaux"), ev("e", sujet="Réseaux avancés", debut="2026-12-15T10:15:00.0000000")]
     (g,) = regle.doublons(evs)
-    assert [e["id"] for e in g][0] == "b" and {e["id"] for e in g} == {"a", "b", "d"}  # même créneau, chaque titre commence par « réseaux »
+    assert [e["id"] for e in g][-1] == "b" and {e["id"] for e in g} == {"a", "b", "d"}  # « TPR » est le lieu le plus long  # même créneau, chaque titre commence par « réseaux »
+
+
+def test_lieu_le_plus_long_supprime():
+    (g,) = regle.doublons([ev("x", lieu="SMO2 - Bâtiment Saint-Exupéry"), ev("y", lieu="SMO2")])
+    assert g[0]["id"] == "y" and g[1]["id"] == "x"
