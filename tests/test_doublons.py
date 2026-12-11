@@ -23,3 +23,10 @@ def test_titre_prefixe():
 def test_lieu_le_plus_long_supprime():
     (g,) = regle.doublons([ev("x", lieu="SMO2 - Bâtiment Saint-Exupéry"), ev("y", lieu="SMO2")])
     assert g[0]["id"] == "y" and g[1]["id"] == "x"
+
+
+def test_sans_couleur():
+    import outlook
+    evs = [ev("cours", cats=[]), ev("couleur", cats=["Réseaux avancés"]), ev("perso", debut="2026-12-14T19:00:00.0000000")]
+    cibles, ex = outlook.choix_sans_couleur({("2026-12-14T10:15", "2026-12-14T12:15")})(evs)
+    assert [e["id"] for e in cibles] == ["cours"] and ex == ["Réseaux avancés — 14/12 10:15"]

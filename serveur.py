@@ -57,7 +57,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "12"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "13"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -610,7 +610,12 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
         if chemin == "/api/outlook/doublons":  # Outlook classique : règle de scripts/doublons.py, sur les rendez-vous à venir
-            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"), regle.doublons))
+            return self._json(200, outlook.nettoyer(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"),
+                                                    outlook.choix_doublons(regle.doublons)))
+        if chemin == "/api/outlook/sans-couleur":
+            creneaux = {(e["debut"], e["fin"]) for e in sy.lire("planning.json", {"evenements": []})["evenements"]}
+            return self._json(200, outlook.nettoyer(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"),
+                                                    outlook.choix_sans_couleur(creneaux)))
         if chemin == "/api/outlook":
             if "auto" in corps:
                 COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))

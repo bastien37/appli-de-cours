@@ -190,9 +190,9 @@ def _ps(script: str, env: dict) -> subprocess.CompletedProcess:
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def doublons(supprimer: bool, depuis: str, regroupe) -> dict:
+def nettoyer(supprimer: bool, depuis: str, choisir) -> dict:
     """Outlook classique (même calendrier que le nouvel Outlook s'il est relié au même compte).
-    regroupe(rendez_vous) → groupes, le plus complet en tête ; les autres vont dans « Éléments supprimés »."""
+    choisir(rendez_vous) → (rendez-vous à supprimer, exemples) ; ils vont dans « Éléments supprimés »."""
     if sys.platform != "win32":
         return {"ok": False, "message": "Disponible seulement sous Windows avec Outlook classique."}
     try:
@@ -202,8 +202,8 @@ def doublons(supprimer: bool, depuis: str, regroupe) -> dict:
         evs = json.loads(lignes[-1]) if lignes and lignes[-1].startswith("[") else None
         if evs is None:
             raise ValueError
-        groupes = regroupe(evs)
-        a_suppr = [e["id"] for g in groupes for e in g[1:]]
+        cibles, ex = choisir(evs)
+        a_suppr = [e["id"] for e in cibles]
         if supprimer and a_suppr:
             from pathlib import Path
             f = Path(os.environ.get("TEMP", "/tmp")) / "carnet-doublons.json"
@@ -213,5 +213,24 @@ def doublons(supprimer: bool, depuis: str, regroupe) -> dict:
         return {"ok": False, "message": "Outlook n'a pas répondu à temps : ouvre Outlook puis réessaie."}
     except (ValueError, json.JSONDecodeError):
         return {"ok": False, "message": "Échec : l'Outlook classique est-il configuré avec ton compte ? " + (r.stderr.strip().splitlines() or [""])[-1][:200]}
-    ex = [f"{g[0]['subject']} — {g[0]['start']['dateTime'][8:10]}/{g[0]['start']['dateTime'][5:7]} {g[0]['start']['dateTime'][11:16]} (x{len(g)})" for g in groupes[:5]]
     return {"ok": True, "doublons": len(a_suppr), "exemples": ex, "compte": compte}
+
+
+def _quand(e: dict) -> str:
+    d = e["start"]["dateTime"]
+    return f"{d[8:10]}/{d[5:7]} {d[11:16]}"
+
+
+def choix_doublons(regroupe):
+    def f(evs):
+        groupes = regroupe(evs)
+        return [e for g in groupes for e in g[1:]], [f"{g[0]['subject']} — {_quand(g[0])} (x{len(g)})" for g in groupes[:5]]
+    return f
+
+
+def choix_sans_couleur(creneaux: set[tuple[str, str]]):
+    """Cours sans catégorie : seulement sur un créneau du planning WebAurion, pour ne pas toucher aux rendez-vous perso."""
+    def f(evs):
+        c = [e for e in evs if not e.get("categories") and (e["start"]["dateTime"][:16], e["end"]["dateTime"][:16]) in creneaux]
+        return c, [f"{e['subject']} — {_quand(e)}" for e in c[:5]]
+    return f
