@@ -626,6 +626,8 @@ function outlookCard(){
     <p class="small">Le Carnet écrit tes séances dans un calendrier <b>« Carnet de cours »</b> d'Outlook classique : lieu, une couleur par matière, <b style="color:var(--red)">rouge pour tous les contrôles</b> et rappel la veille.</p>
     ${SRV.windows ? `<div class="row" style="margin:8px 0"><button class="btn primary" id="o-push">Envoyer le planning dans Outlook</button></div>
     <label class="row" style="color:var(--ink);margin:0"><input type="checkbox" id="o-auto" ${SRV.outlook_auto ? 'checked' : ''}> Mettre à jour Outlook après chaque synchro</label>` : '<p class="small muted">Disponible sous Windows avec Outlook classique.</p>'}
+    ${SRV.windows ? `<h3 style="margin:16px 0 6px">Doublons</h3><p class="small muted" style="margin:0 0 8px">Rendez-vous identiques (même titre, même début, même fin) dans ton calendrier principal, depuis 2 mois. Un seul exemplaire est gardé ; les autres vont dans « Éléments supprimés ».</p>
+    <div class="row"><button class="btn" id="o-dbl">Chercher les doublons</button></div><div id="o-dbl-res" class="small" style="margin-top:8px"></div>` : ''}
     <p class="small muted">Si tu t'étais abonné au lien <code>planning.ics</code>, supprime cet abonnement dans Outlook (clic droit sur le calendrier › Supprimer) pour éviter les doublons.</p></section>`;
 }
 function bindMoodleNotif(){
@@ -760,6 +762,15 @@ function render(){
   view.querySelectorAll('table.stack').forEach(t => { const h = [...t.tHead.rows[0].cells].map(c => c.textContent); t.querySelectorAll('tbody tr').forEach(r => [...r.cells].forEach((c, i) => c.dataset.l = h[i] || '')); });
   view.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { U.theme = b.dataset.themeSet; save(); appliquerTheme(); render(); });
   $('#o-push')?.addEventListener('click', async e => { e.target.disabled = true; e.target.textContent = 'Envoi dans Outlook… (jusqu\'à une minute)'; const r = await api('outlook').catch(() => ({ message: 'Serveur injoignable' })); toast(r.message); e.target.disabled = false; e.target.textContent = 'Envoyer le planning dans Outlook'; });
+  $('#o-dbl')?.addEventListener('click', async e => {
+    const zone = $('#o-dbl-res'); e.target.disabled = true; zone.textContent = 'Analyse du calendrier…';
+    const r = await api('outlook/doublons', {}).catch(() => ({ ok: false, message: 'Serveur injoignable' }));
+    e.target.disabled = false;
+    if (!r.ok) { zone.textContent = r.message; return; }
+    if (!r.doublons) { zone.textContent = 'Aucun doublon trouvé.'; return; }
+    zone.innerHTML = `<p><b>${r.doublons} doublon${r.doublons > 1 ? 's' : ''}</b> trouvé${r.doublons > 1 ? 's' : ''}, par exemple :</p><ul style="margin:4px 0 8px;padding-left:18px">${r.exemples.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn danger" id="o-dbl-ok">Supprimer les ${r.doublons} doublons</button>`;
+    zone.querySelector('#o-dbl-ok').onclick = async b => { b.target.disabled = true; b.target.textContent = 'Suppression…'; const s = await api('outlook/doublons', { supprimer: true }).catch(() => ({ ok: false, message: 'Serveur injoignable' })); zone.textContent = s.ok ? `${s.doublons} doublon${s.doublons > 1 ? 's' : ''} supprimé${s.doublons > 1 ? 's' : ''} (récupérables dans « Éléments supprimés »).` : s.message; };
+  });
   $('#o-auto')?.addEventListener('change', async e => { const r = await api('outlook', { auto: e.target.checked }); toast(r.message); await etatServeur(); });
   $('#al-vu')?.addEventListener('click', alertesVues);
   view.querySelectorAll('[data-mfait]').forEach(c => c.onchange = () => { U.moodleFait = c.checked ? [...U.moodleFait, c.dataset.mfait] : U.moodleFait.filter(x => x !== c.dataset.mfait); save(); render(); });

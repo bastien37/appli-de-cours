@@ -161,3 +161,48 @@ def pousser(evenements: list[dict], titre, module_de, prog: dict, dossier) -> st
         return "Échec : Outlook classique est-il installé ? " + (r.stderr.strip().splitlines() or [""])[-1][:200]
     a, m, s = nums
     return f"Outlook à jour : {a} ajoutés, {m} modifiés, {s} supprimés (calendrier « Carnet de cours »)."
+
+
+# ---------- doublons dans le calendrier principal ----------
+PS_DOUBLONS = r"""
+$ol = New-Object -ComObject Outlook.Application
+$cal = $ol.GetNamespace("MAPI").GetDefaultFolder(9)
+$depuis = [datetime]::ParseExact($env:CARNET_DEPUIS, "yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+$groupes = @{}
+foreach ($it in @($cal.Items)) {
+  if ($it.Class -ne 26 -or $it.IsRecurring -or $it.Start -lt $depuis) { continue }
+  $cle = ($it.Subject -replace '\s+', ' ').Trim().ToLower() + '|' + $it.Start.ToString("s") + '|' + $it.End.ToString("s")
+  if (-not $groupes.ContainsKey($cle)) { $groupes[$cle] = New-Object System.Collections.ArrayList }
+  [void]$groupes[$cle].Add($it)
+}
+$doublons = 0; $exemples = @()
+foreach ($g in $groupes.Values) {
+  if ($g.Count -lt 2) { continue }
+  # on garde le plus complet : catégorie, puis lieu, puis le plus ancien
+  $tri = $g | Sort-Object @{e={[int][bool]$_.Categories}; Descending=$true}, @{e={[int][bool]$_.Location}; Descending=$true}, @{e={$_.CreationTime}}
+  $a_suppr = $tri | Select-Object -Skip 1
+  $doublons += @($a_suppr).Count
+  if ($exemples.Count -lt 5) { $exemples += ($tri[0].Subject + " — " + $tri[0].Start.ToString("dd/MM HH:mm") + " (x" + $g.Count + ")") }
+  if ($env:CARNET_MODE -eq "supprimer") { foreach ($x in $a_suppr) { $x.Delete() } }
+}
+@{ doublons = $doublons; exemples = $exemples } | ConvertTo-Json -Compress
+"""
+
+
+def doublons(supprimer: bool, depuis: str) -> dict:
+    """Cherche (ou supprime) les rendez-vous identiques — même titre, début et fin — du calendrier principal.
+    Supprimés = déplacés dans « Éléments supprimés », donc récupérables."""
+    if sys.platform != "win32":
+        return {"ok": False, "message": "Disponible seulement sous Windows avec Outlook classique."}
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_DOUBLONS],
+                           env={**os.environ, "CARNET_MODE": "supprimer" if supprimer else "compter", "CARNET_DEPUIS": depuis},
+                           capture_output=True, text=True, timeout=600, encoding="utf-8", errors="replace",
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "message": "Outlook n'a pas répondu à temps : ouvre Outlook puis réessaie."}
+    except (json.JSONDecodeError, IndexError):
+        return {"ok": False, "message": "Échec : Outlook classique est-il installé et ouvert ? " + (r.stderr.strip().splitlines() or [""])[-1][:200]}
+    ex = d.get("exemples") or []
+    return {"ok": True, "doublons": d.get("doublons", 0), "exemples": [ex] if isinstance(ex, str) else ex}

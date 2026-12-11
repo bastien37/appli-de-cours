@@ -56,7 +56,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "8"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "9"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -608,6 +608,9 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/alertes/vu":
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
+        if chemin == "/api/outlook/doublons":
+            debut = (dt.date.today() - dt.timedelta(days=60)).isoformat()
+            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), debut))
         if chemin == "/api/outlook":
             if "auto" in corps:
                 COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))
