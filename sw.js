@@ -1,5 +1,5 @@
 /* Service worker : l'appli s'ouvre même hors ligne, avec les dernières données reçues. */
-const VERSION = 'carnet-v4';
+const VERSION = 'carnet-v5';
 const COQUILLE = ['./', 'index.html', 'css/style.css', 'js/app.js', 'manifest.webmanifest', 'icons/icone-192.png', 'icons/icone-512.png'];
 
 self.addEventListener('install', e => {
@@ -18,9 +18,7 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(e.request).then(r => r || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } }))));
     return;
   }
-  // coquille de l'appli : cache d'abord, mise à jour en arrière-plan
-  e.respondWith(caches.match(e.request).then(hit => {
-    const net = fetch(e.request).then(r => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then(x => x.put(e.request, c)); } return r; }).catch(() => hit);
-    return hit || net;
-  }));
+  // coquille de l'appli : réseau d'abord (toujours la dernière version), copie en cache pour le hors-ligne
+  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then(x => x.put(e.request, c)); } return r; })
+    .catch(() => caches.match(e.request)));
 });
