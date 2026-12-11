@@ -9,7 +9,7 @@ Appli web personnelle pour suivre ma scolarité à l'EAE (CLEAE NED) : planning,
 - **Cours** : une fiche par module, avec le cours Moodle correspondant, ses documents, tes prises de notes, les prochaines séances et un **dossier de révision** à télécharger.
 - **Nouveautés et alertes** : nouvelle note, contrôle ajouté, créneau ou salle modifiés, nouveau document ou devoir Moodle. Tu les vois dans l'appli, en notification Windows et, si tu veux, sur ton téléphone (ntfy).
 - **Révisions proposées** : avant chaque contrôle des trois semaines à venir, des séances sont placées dans tes TPA libres (ou en soirée), plus nombreuses pour les gros coefficients.
-- **Planning dans Outlook** : `http://localhost:8000/planning.ics`, une catégorie de couleur par matière et « Contrôle » en rouge pour tous les contrôles. **Réglages › Planning dans Outlook › Créer les couleurs dans Outlook** crée les catégories dans Outlook classique.
+- **Planning dans Outlook** (Outlook classique) : **Réglages › Envoyer le planning dans Outlook** écrit les séances dans un calendrier « Carnet de cours », avec le lieu, une catégorie de couleur par matière, « Contrôle » en rouge et un rappel la veille. L'option peut s'exécuter après chaque synchro. Le lien `planning.ics` reste disponible pour les autres agendas, mais un abonnement Outlook n'en garde pas les couleurs.
 - **Recherche globale** (en haut) : cours, séances, salles, profs, devoirs, documents Moodle, notes.
 - **Heures** (onglet Cours) : heures faites et prévues par matière, cours / TD / contrôles, séances restantes.
 - **Wi-Fi de l'école** : connexion au portail captif avec tes identifiants WebAurion, par le bouton dans Réglages, l'icône **Wi-Fi EAE** du Bureau, ou automatiquement quand le portail réapparaît (option).

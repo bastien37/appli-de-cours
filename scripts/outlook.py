@@ -87,33 +87,77 @@ def ics(evenements: list[dict], titre, module_de, prog: dict) -> str:
     return "\r\n".join(_plier(l) for l in lignes) + "\r\n"
 
 
-PS_CATEGORIES = r"""
-$cats = Get-Content -Raw -Encoding UTF8 $env:CARNET_CATS | ConvertFrom-Json
+# ---------- écriture directe dans Outlook classique (COM) ----------
+# Les calendriers Internet abonnés perdent catégories (donc couleurs) et parfois le lieu : on écrit les
+# rendez-vous nous-mêmes dans un calendrier « Carnet de cours », mis à jour séance par séance.
+PS_POUSSER = r"""
+$d = Get-Content -Raw -Encoding UTF8 $env:CARNET_JSON | ConvertFrom-Json
 $ol = New-Object -ComObject Outlook.Application
+$cal = $ol.GetNamespace("MAPI").GetDefaultFolder(9)
+$f = $null; foreach ($x in $cal.Folders) { if ($x.Name -eq "Carnet de cours") { $f = $x } }
+if (-not $f) { $f = $cal.Folders.Add("Carnet de cours", 9) }
 $liste = $ol.Session.Categories
-$n = 0
-foreach ($p in $cats.PSObject.Properties) {
-  $c = $null
-  foreach ($x in $liste) { if ($x.Name -eq $p.Name) { $c = $x } }
+foreach ($p in $d.categories.PSObject.Properties) {
+  $c = $null; foreach ($x in $liste) { if ($x.Name -eq $p.Name) { $c = $x } }
   if ($c) { $c.Color = [int]$p.Value } else { $liste.Add($p.Name, [int]$p.Value) | Out-Null }
-  $n++
 }
-Write-Output $n
+$fr = [Globalization.CultureInfo]::InvariantCulture
+$existants = @{}
+foreach ($it in @($f.Items)) { $u = $it.UserProperties.Find("CarnetUID"); if ($u) { $existants[$u.Value] = $it } else { $it.Delete() } }
+$ajout = 0; $maj = 0; $suppr = 0
+foreach ($e in $d.evenements) {
+  $a = $existants[$e.uid]
+  if ($a) { $existants.Remove($e.uid); if ($a.UserProperties.Find("CarnetSig").Value -eq $e.sig) { continue }; $maj++ }
+  else { $a = $f.Items.Add(1); $a.UserProperties.Add("CarnetUID", 1).Value = $e.uid; $a.UserProperties.Add("CarnetSig", 1) | Out-Null; $ajout++ }
+  $a.Subject = $e.sujet; $a.Location = $e.lieu; $a.Body = $e.desc; $a.Categories = $e.cat
+  $a.AllDayEvent = [bool]$e.journee
+  $a.Start = [datetime]::ParseExact($e.debut, "yyyy-MM-dd'T'HH:mm", $fr)
+  $a.End = [datetime]::ParseExact($e.fin, "yyyy-MM-dd'T'HH:mm", $fr)
+  $a.ReminderSet = [bool]$e.rappel; if ($e.rappel) { $a.ReminderMinutesBeforeStart = 1440 }
+  $a.BusyStatus = 2
+  $a.UserProperties.Find("CarnetSig").Value = $e.sig
+  $a.Save()
+}
+foreach ($a in $existants.Values) { $a.Delete(); $suppr++ }
+Write-Output "$ajout $maj $suppr"
 """
 
 
-def creer_categories(cats: dict[str, int], dossier) -> str:
-    """Crée ou recolore les catégories dans Outlook classique (via COM ; Outlook doit être installé)."""
+def rendez_vous(evenements: list[dict], titre, module_de, prog: dict) -> list[dict]:
+    lib, sortie = prog.get("libelles_aurion", {}), []
+    for e in evenements:
+        controle = (e.get("type") or "").startswith("CO_")
+        mod = module_de(e)
+        journee = e["debut"][:10] != e["fin"][:10]
+        fin = e["fin"]
+        if journee:  # journée entière : Outlook veut minuit → minuit du lendemain
+            fin = (dt.date.fromisoformat(e["fin"][:10]) + dt.timedelta(days=1)).isoformat() + "T00:00"
+        r = {"uid": hashlib.sha1(f"{e['debut']}|{e['code']}|{e.get('groupe', '')}".encode()).hexdigest(),
+             "sujet": ("CONTRÔLE · " if controle else "") + titre(e),
+             "lieu": (e.get("salle") or "").replace("_", " "),
+             "cat": CONTROLE if controle else (nom_court(mod) if mod else lib.get(e["code"], e["code"])),
+             "desc": " · ".join(x for x in (e.get("type", "").replace("_", "/"), f"séance {e['seance']}" if e.get("seance") else "",
+                                            e.get("intervenant", ""), e.get("description", "")) if x),
+             "debut": e["debut"][:10] + "T00:00" if journee else e["debut"], "fin": fin, "journee": journee, "rappel": controle}
+        r["sig"] = hashlib.sha1(json.dumps(r, sort_keys=True).encode()).hexdigest()[:16]
+        sortie.append(r)
+    return sortie
+
+
+def pousser(evenements: list[dict], titre, module_de, prog: dict, dossier) -> str:
     if sys.platform != "win32":
         return "Disponible seulement sous Windows avec Outlook classique."
-    f = dossier / "categories-outlook.json"
-    f.write_text(json.dumps(cats, ensure_ascii=False), encoding="utf-8")
+    f = dossier / "outlook-envoi.json"
+    f.write_text(json.dumps({"categories": categories(prog), "evenements": rendez_vous(evenements, titre, module_de, prog)},
+                            ensure_ascii=False), encoding="utf-8")
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CATEGORIES],
-                           env={**os.environ, "CARNET_CATS": str(f)}, capture_output=True, text=True, timeout=90,
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_POUSSER],
+                           env={**os.environ, "CARNET_JSON": str(f)}, capture_output=True, text=True, timeout=600,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
-        return "Outlook n'a pas répondu : ouvre Outlook puis réessaie."
-    if r.returncode != 0 or not r.stdout.strip().isdigit():
-        return "Échec : Outlook classique est-il installé et ouvert ? " + (r.stderr.strip().splitlines() or [""])[-1][:160]
-    return f"{r.stdout.strip()} catégories de couleur prêtes dans Outlook."
+        return "Outlook n'a pas répondu à temps : ouvre Outlook puis réessaie."
+    nums = r.stdout.strip().split()
+    if r.returncode != 0 or len(nums) != 3:
+        return "Échec : Outlook classique est-il installé ? " + (r.stderr.strip().splitlines() or [""])[-1][:200]
+    a, m, s = nums
+    return f"Outlook à jour : {a} ajoutés, {m} modifiés, {s} supprimés (calendrier « Carnet de cours »)."

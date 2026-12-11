@@ -622,15 +622,11 @@ function notifCard(){
 }
 function outlookCard(){
   if (!SRV) return '';
-  const url = location.origin + '/planning.ics';
   return `<section class="card"><h3>Planning dans Outlook</h3>
-    <p class="small">Une couleur par matière, et <b style="color:var(--red)">rouge pour tous les contrôles</b>, avec un rappel la veille.</p>
-    <ol class="small" style="padding-left:18px;margin:8px 0">
-      <li>Ouvre Outlook, puis clique sur <b>Créer les couleurs dans Outlook</b>.</li>
-      <li>Dans Outlook : <b>Fichier › Paramètres du compte › Paramètres du compte › Calendriers Internet › Nouveau</b>, colle l'adresse ci-dessous, puis valide.</li></ol>
-    <div class="row"><input type="text" id="o-url" readonly value="${esc(url)}" style="flex:1 1 220px"><button class="btn" id="o-copy">Copier</button></div>
-    <div class="row" style="margin-top:10px">${SRV.windows ? '<button class="btn primary" id="o-cats">Créer les couleurs dans Outlook</button>' : ''}<a class="btn" href="planning.ics" download="carnet-de-cours.ics">Télécharger le fichier .ics</a></div>
-    <p class="small muted">Outlook met le calendrier à jour quand le Carnet est lancé. Il ne démarre plus avec Windows : ouvre-le de temps en temps.</p></section>`;
+    <p class="small">Le Carnet écrit tes séances dans un calendrier <b>« Carnet de cours »</b> d'Outlook classique : lieu, une couleur par matière, <b style="color:var(--red)">rouge pour tous les contrôles</b> et rappel la veille.</p>
+    ${SRV.windows ? `<div class="row" style="margin:8px 0"><button class="btn primary" id="o-push">Envoyer le planning dans Outlook</button></div>
+    <label class="row" style="color:var(--ink);margin:0"><input type="checkbox" id="o-auto" ${SRV.outlook_auto ? 'checked' : ''}> Mettre à jour Outlook après chaque synchro</label>` : '<p class="small muted">Disponible sous Windows avec Outlook classique.</p>'}
+    <p class="small muted">Si tu t'étais abonné au lien <code>planning.ics</code>, supprime cet abonnement dans Outlook (clic droit sur le calendrier › Supprimer) pour éviter les doublons.</p></section>`;
 }
 function bindMoodleNotif(){
   const $ = s => view.querySelector(s);
@@ -763,8 +759,8 @@ function render(){
   bindSrv(); bindMoodleNotif(); bindRevisions();
   view.querySelectorAll('table.stack').forEach(t => { const h = [...t.tHead.rows[0].cells].map(c => c.textContent); t.querySelectorAll('tbody tr').forEach(r => [...r.cells].forEach((c, i) => c.dataset.l = h[i] || '')); });
   view.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { U.theme = b.dataset.themeSet; save(); appliquerTheme(); render(); });
-  $('#o-copy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#o-url').value); toast('Adresse copiée'); } catch(e) { $('#o-url').select(); } });
-  $('#o-cats')?.addEventListener('click', async e => { e.target.disabled = true; e.target.textContent = 'Création dans Outlook…'; const r = await api('outlook/categories').catch(() => ({ message: 'Serveur injoignable' })); toast(r.message); e.target.disabled = false; e.target.textContent = 'Créer les couleurs dans Outlook'; });
+  $('#o-push')?.addEventListener('click', async e => { e.target.disabled = true; e.target.textContent = 'Envoi dans Outlook… (jusqu\'à une minute)'; const r = await api('outlook').catch(() => ({ message: 'Serveur injoignable' })); toast(r.message); e.target.disabled = false; e.target.textContent = 'Envoyer le planning dans Outlook'; });
+  $('#o-auto')?.addEventListener('change', async e => { const r = await api('outlook', { auto: e.target.checked }); toast(r.message); await etatServeur(); });
   $('#al-vu')?.addEventListener('click', alertesVues);
   view.querySelectorAll('[data-mfait]').forEach(c => c.onchange = () => { U.moodleFait = c.checked ? [...U.moodleFait, c.dataset.mfait] : U.moodleFait.filter(x => x !== c.dataset.mfait); save(); render(); });
   $('#r-save')?.addEventListener('click', () => { const m = $('#r-moodle').value.trim(), w = $('#r-wa').value.trim(); if ((m && !safeUrl(m)) || (w && !safeUrl(w))) return toast('Les adresses doivent commencer par https://'); U.moodle = m; U.webaurion = w; save(); toast('Enregistré'); render(); });

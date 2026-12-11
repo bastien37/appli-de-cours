@@ -53,7 +53,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "7"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "8"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -220,6 +220,8 @@ class Synchro:
                                             else self.etat["moodle"]["message"], lien="#reglages"))
             sy.ajouter_alertes(nouveautes)
             notifier.envoyer(nouveautes, r)
+            if r.get("outlook_auto") and self.etat["webaurion"]["succes"]:
+                envoyer_outlook()
         finally:
             self.etat.update(en_cours=False, derniere=dt.datetime.now().isoformat(timespec="seconds"))
             COFFRE.maj_reglages(etat={k: v for k, v in self.etat.items() if k != "en_cours"})
@@ -306,6 +308,15 @@ class Synchro:
                     self.lancer()
             self.reveil.wait(60)
             self.reveil.clear()
+
+
+def envoyer_outlook() -> str:
+    prog = sy.lire("programme.json", {"annees": []})
+    debut = (dt.date.today() - dt.timedelta(days=30)).isoformat()
+    evs = [e for e in sy.lire("planning.json", {"evenements": []})["evenements"] if e["code"] != "COUL" and e["debut"] >= debut]
+    msg = outlook.pousser(evs, _titre_ev(prog), _module_de(prog), prog, CONF)
+    print("[outlook]", msg, flush=True)
+    return msg
 
 
 def connecter_wifi() -> str:
@@ -466,7 +477,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
                 "moodle_connecte": bool(COFFRE.lire("moodle_jeton")), "moodle_ical": bool(COFFRE.lire("moodle_ical")),
                 "ntfy": r.get("ntfy", ""), "notif_windows": r.get("notif_windows", True), "windows": sys.platform == "win32",
                 "alertes_non_vues": sum(not a["vu"] for a in al),
-                "wifi_auto": bool(r.get("wifi_auto")),
+                "wifi_auto": bool(r.get("wifi_auto")), "outlook_auto": bool(r.get("outlook_auto")),
                 "demarrage": bool(_raccourci_demarrage() and _raccourci_demarrage().exists()), **SYNCHRO.etat}
 
     def do_GET(self):
@@ -594,9 +605,11 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/alertes/vu":
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
-        if chemin == "/api/outlook/categories":
-            prog = sy.lire("programme.json", {"annees": []})
-            return self._json(200, {"ok": True, "message": outlook.creer_categories(outlook.categories(prog), CONF)})
+        if chemin == "/api/outlook":
+            if "auto" in corps:
+                COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))
+                return self._json(200, {"ok": True, "message": "Envoi automatique vers Outlook " + ("activé" if corps["auto"] else "désactivé")})
+            return self._json(200, {"ok": True, "message": envoyer_outlook()})
         if chemin == "/api/wifi":
             if "auto" in corps:
                 COFFRE.maj_reglages(wifi_auto=bool(corps["auto"]))

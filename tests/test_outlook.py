@@ -33,3 +33,13 @@ def test_ics():
 def test_module_par_ue():
     import serveur
     assert serveur._module_de(PROG)(ev("ESYSEMB")) == "Programmation sur systèmes embarqués"
+
+
+def test_rendez_vous():
+    import serveur
+    vac = {"debut": "2026-12-21T08:00", "fin": "2026-12-27T17:45", "code": "VACANCES", "groupe": ""}
+    r = outlook.rendez_vous([ev("RZOAV"), ev("RZOAV", "CO_ECRIT", debut="2026-12-10T13:30", fin="2026-12-10T14:30"), vac], serveur._titre_ev(PROG), serveur._module_de(PROG), PROG)
+    assert r[0]["lieu"] == "TPR" and r[0]["cat"] == "Réseaux avancés" and not r[0]["rappel"]
+    assert r[1]["cat"] == "Contrôle" and r[1]["rappel"] and r[1]["sujet"].startswith("CONTRÔLE")
+    assert r[2]["journee"] and r[2]["debut"] == "2026-12-21T00:00" and r[2]["fin"] == "2026-12-28T00:00"
+    assert len({x["uid"] for x in r}) == 3 and r[0]["sig"] == outlook.rendez_vous([ev("RZOAV")], serveur._titre_ev(PROG), serveur._module_de(PROG), PROG)[0]["sig"]
