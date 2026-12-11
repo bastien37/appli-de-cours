@@ -30,3 +30,12 @@ def test_sans_couleur():
     evs = [ev("cours", cats=[]), ev("couleur", cats=["Réseaux avancés"]), ev("perso", debut="2026-12-14T19:00:00.0000000")]
     cibles, ex = outlook.choix_sans_couleur({("2026-12-14T10:15", "2026-12-14T12:15")})(evs)
     assert [e["id"] for e in cibles] == ["cours"] and ex == ["Réseaux avancés — 14/12 10:15"]
+
+
+def test_gris_double_colore():
+    import outlook
+    evs = [ev("gris", sujet="Electronique sur systèmes embarqués", debut="2026-12-15T13:30:00"),
+           ev("colore", sujet="Systèmes embarqués", lieu="SMO2", cats=["Programmation sur systèmes embarqués"], debut="2026-12-15T13:30:00"),
+           ev("perso", sujet="Dentiste", debut="2026-12-16T09:00:00")]
+    cibles, _ = outlook.choix_sans_couleur(set())(evs)
+    assert [e["id"] for e in cibles] == ["gris"]

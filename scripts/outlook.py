@@ -229,8 +229,12 @@ def choix_doublons(regroupe):
 
 
 def choix_sans_couleur(creneaux: set[tuple[str, str]]):
-    """Cours sans catégorie : seulement sur un créneau du planning WebAurion, pour ne pas toucher aux rendez-vous perso."""
+    """Cours sans catégorie : sur un créneau du planning WebAurion, ou doublant un rendez-vous coloré au même créneau
+    (titres différents, ex. « Electronique sur systèmes embarqués » gris et « Systèmes embarqués » coloré).
+    Les rendez-vous perso, sur aucun de ces créneaux, ne sont pas touchés."""
     def f(evs):
-        c = [e for e in evs if not e.get("categories") and (e["start"]["dateTime"][:16], e["end"]["dateTime"][:16]) in creneaux]
+        cle = lambda e: (e["start"]["dateTime"][:16], e["end"]["dateTime"][:16])  # noqa: E731
+        colores = {cle(e) for e in evs if e.get("categories")}
+        c = [e for e in evs if not e.get("categories") and (cle(e) in creneaux or cle(e) in colores)]
         return c, [f"{e['subject']} — {_quand(e)}" for e in c[:5]]
     return f
