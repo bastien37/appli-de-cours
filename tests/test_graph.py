@@ -1,0 +1,20 @@
+import graph
+
+
+def ev(i, sujet="Réseaux avancés", debut="2026-12-14T10:15:00.0000000", cats=(), lieu="", cree="2026-12-10", type_="singleInstance"):
+    return {"id": i, "subject": sujet, "start": {"dateTime": debut}, "end": {"dateTime": debut[:11] + "12:15:00.0000000"},
+            "categories": list(cats), "location": {"displayName": lieu}, "createdDateTime": cree, "type": type_}
+
+
+def test_doublons():
+    evs = [ev("a", cree="2026-12-01"), ev("b", lieu="TPR"), ev("c", sujet="  réseaux   avancés", cats=["Réseaux avancés"]),
+           ev("d", debut="2026-12-15T10:15:00.0000000"), ev("e", type_="occurrence"), ev("f", type_="occurrence")]
+    (g,) = graph.doublons(evs)
+    assert [e["id"] for e in g] == ["c", "b", "a"]  # catégorie, puis lieu, puis le plus ancien
+
+
+def test_titre_prefixe():
+    evs = [ev("a", sujet="Réseaux avancés"), ev("b", sujet="Réseaux avancés (téléphonie, GSM, VoIP)", lieu="TPR"),
+           ev("c", sujet="Sport"), ev("d", sujet="Réseaux"), ev("e", sujet="Réseaux avancés", debut="2026-12-15T10:15:00.0000000")]
+    (g,) = graph.doublons(evs)
+    assert [e["id"] for e in g][0] == "b" and {e["id"] for e in g} == {"a", "b", "d"}  # même créneau, chaque titre commence par « réseaux »

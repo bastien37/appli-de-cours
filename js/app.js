@@ -626,7 +626,11 @@ function outlookCard(){
     <p class="small">Le Carnet écrit tes séances dans un calendrier <b>« Carnet de cours »</b> d'Outlook classique : lieu, une couleur par matière, <b style="color:var(--red)">rouge pour tous les contrôles</b> et rappel la veille.</p>
     ${SRV.windows ? `<div class="row" style="margin:8px 0"><button class="btn primary" id="o-push">Envoyer le planning dans Outlook</button></div>
     <label class="row" style="color:var(--ink);margin:0"><input type="checkbox" id="o-auto" ${SRV.outlook_auto ? 'checked' : ''}> Mettre à jour Outlook après chaque synchro</label>` : '<p class="small muted">Disponible sous Windows avec Outlook classique.</p>'}
-    ${SRV.windows ? `<h3 style="margin:16px 0 6px">Doublons</h3><p class="small muted" style="margin:0 0 8px">Rendez-vous <b>à venir</b> identiques (même titre, même début, même fin) dans ton calendrier principal. Le passé n'est pas touché. Un seul exemplaire est gardé ; les autres vont dans « Éléments supprimés ».</p>
+    <h3 style="margin:16px 0 6px">Nouvel Outlook</h3>
+    ${SRV.microsoft_connecte ? `<p class="small">Compte Microsoft connecté : les outils agissent sur le calendrier du nouvel Outlook.</p><button class="btn danger" id="ms-off">Déconnecter</button>`
+      : `<p class="small muted" style="margin:0 0 8px">Le nouvel Outlook ne se pilote pas depuis le PC : connecte ton compte Microsoft de l'école. Tu te connectes toi-même sur la page Microsoft ; le Carnet ne voit pas ton mot de passe.</p>
+         <button class="btn primary" id="ms-co">Connecter mon compte Microsoft</button><div id="ms-code" class="small" style="margin-top:8px">${esc(SRV.ms_message || '')}</div>`}
+    ${SRV.windows || SRV.microsoft_connecte ? `<h3 style="margin:16px 0 6px">Doublons</h3><p class="small muted" style="margin:0 0 8px">Rendez-vous <b>à venir</b> sur le même créneau dont le titre le plus court correspond au début de l'autre (ex. « Réseaux avancés » et « Réseaux avancés (téléphonie, GSM, VoIP) »), dans ton calendrier principal. Le passé n'est pas touché. Un seul exemplaire est gardé ; les autres vont dans « Éléments supprimés ».</p>
     <div class="row"><button class="btn" id="o-dbl">Chercher les doublons</button></div><div id="o-dbl-res" class="small" style="margin-top:8px"></div>` : ''}
     <p class="small muted">Si tu t'étais abonné au lien <code>planning.ics</code>, supprime cet abonnement dans Outlook (clic droit sur le calendrier › Supprimer) pour éviter les doublons.</p></section>`;
 }
@@ -762,6 +766,15 @@ function render(){
   view.querySelectorAll('table.stack').forEach(t => { const h = [...t.tHead.rows[0].cells].map(c => c.textContent); t.querySelectorAll('tbody tr').forEach(r => [...r.cells].forEach((c, i) => c.dataset.l = h[i] || '')); });
   view.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { U.theme = b.dataset.themeSet; save(); appliquerTheme(); render(); });
   $('#o-push')?.addEventListener('click', async e => { e.target.disabled = true; e.target.textContent = 'Envoi dans Outlook… (jusqu\'à une minute)'; const r = await api('outlook').catch(() => ({ message: 'Serveur injoignable' })); toast(r.message); e.target.disabled = false; e.target.textContent = 'Envoyer le planning dans Outlook'; });
+  $('#ms-co')?.addEventListener('click', async () => {
+    const r = await api('microsoft/connecter').catch(() => ({ ok: false, message: 'Serveur injoignable' }));
+    const z = $('#ms-code');
+    if (!r.ok) { z.textContent = r.message; return; }
+    z.innerHTML = `Sur la page Microsoft qui s'ouvre, saisis le code <b style="font-size:20px;letter-spacing:.1em">${esc(r.code)}</b> puis connecte-toi avec ton compte de l'école.`;
+    if (safeUrl(r.url)) window.open(r.url, '_blank', 'noopener');
+    let n = 0; const t = setInterval(async () => { await etatServeur(); if (SRV?.microsoft_connecte || ++n > 120) { clearInterval(t); render(); } else if (SRV?.ms_message && !/attente/.test(SRV.ms_message)) { clearInterval(t); z.textContent = SRV.ms_message; } }, 4000);
+  });
+  $('#ms-off')?.addEventListener('click', async () => { await api('microsoft/oublier'); await etatServeur(); render(); });
   $('#o-dbl')?.addEventListener('click', async e => {
     const zone = $('#o-dbl-res'); e.target.disabled = true; zone.textContent = 'Analyse du calendrier…';
     const r = await api('outlook/doublons', {}).catch(() => ({ ok: false, message: 'Serveur injoignable' }));

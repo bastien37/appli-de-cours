@@ -48,6 +48,7 @@ import moodle as mdl  # noqa: E402
 import notifier  # noqa: E402
 import outlook  # noqa: E402
 import wifi  # noqa: E402
+import graph  # noqa: E402
 import synchro as sy  # noqa: E402
 from aurion import Aurion, AurionErreur  # noqa: E402
 
@@ -56,7 +57,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "9"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "10"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -313,6 +314,52 @@ class Synchro:
             self.reveil.clear()
 
 
+def jeton_microsoft() -> str:
+    rt = COFFRE.lire("ms_refresh")
+    if not rt:
+        raise graph.GraphErreur("Connecte d'abord ton compte Microsoft (Réglages › Planning dans Outlook).")
+    d = graph.rafraichir(rt)
+    if d.get("refresh_token"):
+        COFFRE.ecrire("ms_refresh", d["refresh_token"])
+    return d["access_token"]
+
+
+def doublons_microsoft(supprimer: bool) -> dict:
+    try:
+        jeton = jeton_microsoft()
+        maintenant = dt.datetime.now()
+        groupes = graph.doublons(graph.evenements(jeton, maintenant.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                  (maintenant + dt.timedelta(days=400)).strftime("%Y-%m-%dT%H:%M:%S")))
+        a_suppr = [e for g in groupes for e in g[1:]]
+        if supprimer:
+            for e in a_suppr:
+                graph.supprimer(jeton, e["id"])
+        ex = [f"{g[0].get('subject')} — {g[0]['start']['dateTime'][8:10]}/{g[0]['start']['dateTime'][5:7]} "
+              f"{g[0]['start']['dateTime'][11:16]} (x{len(g)})" for g in groupes[:5]]
+        return {"ok": True, "doublons": len(a_suppr), "exemples": ex}
+    except graph.GraphErreur as e:
+        return {"ok": False, "message": str(e)}
+    except Exception as e:
+        return {"ok": False, "message": _erreur_reseau(e, "Microsoft")}
+
+
+def suivre_connexion_microsoft(d: dict):
+    import time
+    fin = time.time() + int(d.get("expires_in", 900))
+    while time.time() < fin:
+        time.sleep(int(d.get("interval", 5)))
+        try:
+            jetons = graph.attendre_jeton(d["device_code"])
+        except Exception as e:
+            COFFRE.maj_reglages(ms_message=str(e))
+            return
+        if jetons:
+            COFFRE.ecrire("ms_refresh", jetons["refresh_token"])
+            COFFRE.maj_reglages(ms_message="Compte Microsoft connecté.")
+            return
+    COFFRE.maj_reglages(ms_message="Code expiré : relance la connexion.")
+
+
 def envoyer_outlook() -> str:
     prog = sy.lire("programme.json", {"annees": []})
     debut = (dt.date.today() - dt.timedelta(days=30)).isoformat()
@@ -480,6 +527,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
                 "moodle_connecte": bool(COFFRE.lire("moodle_jeton")), "moodle_ical": bool(COFFRE.lire("moodle_ical")),
                 "ntfy": r.get("ntfy", ""), "notif_windows": r.get("notif_windows", True), "windows": sys.platform == "win32",
                 "alertes_non_vues": sum(not a["vu"] for a in al),
+                "microsoft_connecte": bool(COFFRE.lire("ms_refresh")), "ms_message": r.get("ms_message"),
                 "wifi_auto": bool(r.get("wifi_auto")), "outlook_auto": bool(r.get("outlook_auto")),
                 "demarrage": bool(_raccourci_demarrage() and _raccourci_demarrage().exists()), **SYNCHRO.etat}
 
@@ -608,6 +656,20 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if chemin == "/api/alertes/vu":
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
+        if chemin == "/api/microsoft/connecter":
+            try:
+                d = graph.demarrer_connexion()
+            except Exception as e:
+                return self._json(200, {"ok": False, "message": str(e)})
+            COFFRE.maj_reglages(ms_message="En attente de ta connexion…")
+            threading.Thread(target=suivre_connexion_microsoft, args=(d,), daemon=True).start()
+            return self._json(200, {"ok": True, "code": d["user_code"], "url": d["verification_uri"]})
+        if chemin == "/api/microsoft/oublier":
+            COFFRE.effacer("ms_refresh")
+            COFFRE.maj_reglages(ms_message=None)
+            return self._json(200, {"ok": True, "message": "Compte Microsoft déconnecté"})
+        if chemin == "/api/outlook/doublons" and COFFRE.lire("ms_refresh"):  # nouvel Outlook / Microsoft 365
+            return self._json(200, doublons_microsoft(bool(corps.get("supprimer"))))
         if chemin == "/api/outlook/doublons":
             # seulement les rendez-vous à venir
             return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M")))
