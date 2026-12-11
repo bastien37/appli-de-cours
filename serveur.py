@@ -57,7 +57,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "10"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "11"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -343,21 +343,7 @@ def doublons_microsoft(supprimer: bool) -> dict:
         return {"ok": False, "message": _erreur_reseau(e, "Microsoft")}
 
 
-def suivre_connexion_microsoft(d: dict):
-    import time
-    fin = time.time() + int(d.get("expires_in", 900))
-    while time.time() < fin:
-        time.sleep(int(d.get("interval", 5)))
-        try:
-            jetons = graph.attendre_jeton(d["device_code"])
-        except Exception as e:
-            COFFRE.maj_reglages(ms_message=str(e))
-            return
-        if jetons:
-            COFFRE.ecrire("ms_refresh", jetons["refresh_token"])
-            COFFRE.maj_reglages(ms_message="Compte Microsoft connecté.")
-            return
-    COFFRE.maj_reglages(ms_message="Code expiré : relance la connexion.")
+CONNEXIONS_MS: dict[str, tuple[str, str]] = {}  # état → (vérificateur, adresse de retour), en mémoire seulement
 
 
 def envoyer_outlook() -> str:
@@ -534,6 +520,21 @@ class Gestionnaire(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         chemin, q = u.path, urllib.parse.parse_qs(u.query)
+        if chemin == "/" and "state" in q:  # retour de la page de connexion Microsoft
+            etat = q["state"][0]
+            if etat in CONNEXIONS_MS:
+                verif, retour = CONNEXIONS_MS.pop(etat)
+                try:
+                    if "code" not in q:
+                        raise graph.GraphErreur(graph._explication({"error_description": (q.get("error_description") or ["Connexion annulée"])[0]}))
+                    COFFRE.ecrire("ms_refresh", graph.echanger_code(q["code"][0], retour, verif)["refresh_token"])
+                    COFFRE.maj_reglages(ms_message="Compte Microsoft connecté.")
+                except Exception as e:
+                    COFFRE.maj_reglages(ms_message=str(e))
+            self.send_response(302)
+            self.send_header("Location", "/#reglages")
+            self.end_headers()
+            return
         if chemin == "/planning.ics":
             prog = sy.lire("programme.json", {"annees": []})
             evs = [e for e in sy.lire("planning.json", {"evenements": []})["evenements"]
@@ -657,22 +658,20 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
         if chemin == "/api/microsoft/connecter":
-            try:
-                d = graph.demarrer_connexion()
-            except Exception as e:
-                return self._json(200, {"ok": False, "message": str(e)})
+            retour = f"http://localhost:{self.server.server_address[1]}"
+            lien, etat, verif = graph.lien_connexion(retour)
+            CONNEXIONS_MS.clear()
+            CONNEXIONS_MS[etat] = (verif, retour)
             COFFRE.maj_reglages(ms_message="En attente de ta connexion…")
-            threading.Thread(target=suivre_connexion_microsoft, args=(d,), daemon=True).start()
-            return self._json(200, {"ok": True, "code": d["user_code"], "url": d["verification_uri"]})
+            return self._json(200, {"ok": True, "url": lien})
         if chemin == "/api/microsoft/oublier":
             COFFRE.effacer("ms_refresh")
             COFFRE.maj_reglages(ms_message=None)
             return self._json(200, {"ok": True, "message": "Compte Microsoft déconnecté"})
         if chemin == "/api/outlook/doublons" and COFFRE.lire("ms_refresh"):  # nouvel Outlook / Microsoft 365
             return self._json(200, doublons_microsoft(bool(corps.get("supprimer"))))
-        if chemin == "/api/outlook/doublons":
-            # seulement les rendez-vous à venir
-            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M")))
+        if chemin == "/api/outlook/doublons":  # Outlook classique : même règle que graph.doublons, sur les rendez-vous à venir
+            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"), graph.doublons))
         if chemin == "/api/outlook":
             if "auto" in corps:
                 COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))

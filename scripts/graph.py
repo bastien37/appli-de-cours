@@ -1,11 +1,14 @@
 """Calendrier Microsoft 365 (celui du nouvel Outlook) via Microsoft Graph.
 
-Connexion par code (device code) : la personne se connecte elle-même sur microsoft.com/devicelogin ;
-le Carnet ne voit jamais son mot de passe, seulement un jeton de rafraîchissement gardé dans le trousseau.
+Connexion dans le navigateur (code d'autorisation + PKCE, retour sur http://localhost) : la personne se connecte
+elle-même sur la page Microsoft ; le Carnet ne voit jamais son mot de passe, seulement un jeton de rafraîchissement gardé dans le trousseau.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,20 +34,21 @@ def _post(url: str, champs: dict) -> dict:
         return json.load(e)
 
 
-def demarrer_connexion() -> dict:
-    d = _post(f"{AUTORITE}/devicecode", {"client_id": CLIENT_ID, "scope": SCOPES})
-    if "user_code" not in d:
-        raise GraphErreur(d.get("error_description", "Connexion Microsoft impossible").split("\r\n")[0])
-    return d
+def lien_connexion(redirect_uri: str) -> tuple[str, str, str]:
+    """Connexion dans le navigateur (code d'autorisation + PKCE). Renvoie (lien, état, vérificateur)."""
+    verif = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
+    defi = base64.urlsafe_b64encode(hashlib.sha256(verif.encode()).digest()).rstrip(b"=").decode()
+    etat = secrets.token_urlsafe(16)
+    q = urllib.parse.urlencode({"client_id": CLIENT_ID, "response_type": "code", "redirect_uri": redirect_uri,
+                                "response_mode": "query", "scope": SCOPES, "state": etat, "prompt": "select_account",
+                                "code_challenge": defi, "code_challenge_method": "S256"})
+    return f"{AUTORITE}/authorize?{q}", etat, verif
 
 
-def attendre_jeton(device_code: str) -> dict | None:
-    """Une interrogation : jetons si la personne a terminé, None si elle n'a pas encore fini."""
-    d = _post(f"{AUTORITE}/token", {"grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-                                    "client_id": CLIENT_ID, "device_code": device_code})
-    if d.get("error") in ("authorization_pending", "slow_down"):
-        return None
-    if "access_token" not in d:
+def echanger_code(code: str, redirect_uri: str, verif: str) -> dict:
+    d = _post(f"{AUTORITE}/token", {"grant_type": "authorization_code", "client_id": CLIENT_ID, "code": code,
+                                    "redirect_uri": redirect_uri, "code_verifier": verif, "scope": SCOPES})
+    if "refresh_token" not in d:
         raise GraphErreur(_explication(d))
     return d
 
@@ -59,6 +63,8 @@ def rafraichir(refresh_token: str) -> dict:
 
 def _explication(d: dict) -> str:
     txt = d.get("error_description", d.get("error", "erreur inconnue")).split("\r\n")[0]
+    if any(k in txt for k in ("AADSTS53003", "AADSTS53000", "AADSTS50105")):
+        return "L'école bloque cette connexion (règle d'accès de l'administrateur). Utilise l'Outlook classique pour les doublons."
     if "AADSTS65001" in txt or "consent" in txt.lower() or "AADSTS90094" in txt:
         return "L'école n'autorise pas cette connexion sans l'accord d'un administrateur."
     if d.get("error") == "invalid_grant":

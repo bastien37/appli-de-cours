@@ -628,7 +628,7 @@ function outlookCard(){
     <label class="row" style="color:var(--ink);margin:0"><input type="checkbox" id="o-auto" ${SRV.outlook_auto ? 'checked' : ''}> Mettre à jour Outlook après chaque synchro</label>` : '<p class="small muted">Disponible sous Windows avec Outlook classique.</p>'}
     <h3 style="margin:16px 0 6px">Nouvel Outlook</h3>
     ${SRV.microsoft_connecte ? `<p class="small">Compte Microsoft connecté : les outils agissent sur le calendrier du nouvel Outlook.</p><button class="btn danger" id="ms-off">Déconnecter</button>`
-      : `<p class="small muted" style="margin:0 0 8px">Le nouvel Outlook ne se pilote pas depuis le PC : connecte ton compte Microsoft de l'école. Tu te connectes toi-même sur la page Microsoft ; le Carnet ne voit pas ton mot de passe.</p>
+      : `<p class="small muted" style="margin:0 0 8px">Le nouvel Outlook ne se pilote pas depuis le PC : connecte ton compte Microsoft de l'école sur la page Microsoft (le Carnet ne voit pas ton mot de passe). Si l'école refuse, la recherche de doublons passe par l'Outlook classique, qui voit le même calendrier s'il est relié à ton compte.</p>
          <button class="btn primary" id="ms-co">Connecter mon compte Microsoft</button><div id="ms-code" class="small" style="margin-top:8px">${esc(SRV.ms_message || '')}</div>`}
     ${SRV.windows || SRV.microsoft_connecte ? `<h3 style="margin:16px 0 6px">Doublons</h3><p class="small muted" style="margin:0 0 8px">Rendez-vous <b>à venir</b> sur le même créneau dont le titre le plus court correspond au début de l'autre (ex. « Réseaux avancés » et « Réseaux avancés (téléphonie, GSM, VoIP) »), dans ton calendrier principal. Le passé n'est pas touché. Un seul exemplaire est gardé ; les autres vont dans « Éléments supprimés ».</p>
     <div class="row"><button class="btn" id="o-dbl">Chercher les doublons</button></div><div id="o-dbl-res" class="small" style="margin-top:8px"></div>` : ''}
@@ -770,8 +770,8 @@ function render(){
     const r = await api('microsoft/connecter').catch(() => ({ ok: false, message: 'Serveur injoignable' }));
     const z = $('#ms-code');
     if (!r.ok) { z.textContent = r.message; return; }
-    z.innerHTML = `Sur la page Microsoft qui s'ouvre, saisis le code <b style="font-size:20px;letter-spacing:.1em">${esc(r.code)}</b> puis connecte-toi avec ton compte de l'école.`;
-    if (safeUrl(r.url)) window.open(r.url, '_blank', 'noopener');
+    z.textContent = 'Connecte-toi sur la page Microsoft qui vient de s\'ouvrir, avec ton compte de l\'école.';
+    if (safeUrl(r.url)) window.open(r.url, '_blank');
     let n = 0; const t = setInterval(async () => { await etatServeur(); if (SRV?.microsoft_connecte || ++n > 120) { clearInterval(t); render(); } else if (SRV?.ms_message && !/attente/.test(SRV.ms_message)) { clearInterval(t); z.textContent = SRV.ms_message; } }, 4000);
   });
   $('#ms-off')?.addEventListener('click', async () => { await api('microsoft/oublier'); await etatServeur(); render(); });
@@ -781,7 +781,7 @@ function render(){
     e.target.disabled = false;
     if (!r.ok) { zone.textContent = r.message; return; }
     if (!r.doublons) { zone.textContent = 'Aucun doublon trouvé.'; return; }
-    zone.innerHTML = `<p><b>${r.doublons} doublon${r.doublons > 1 ? 's' : ''}</b> trouvé${r.doublons > 1 ? 's' : ''}, par exemple :</p><ul style="margin:4px 0 8px;padding-left:18px">${r.exemples.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn danger" id="o-dbl-ok">Supprimer les ${r.doublons} doublons</button>`;
+    zone.innerHTML = `${r.compte ? `<p class="muted">Calendrier analysé : ${esc(r.compte)} (Outlook classique)</p>` : ''}<p><b>${r.doublons} doublon${r.doublons > 1 ? 's' : ''}</b> trouvé${r.doublons > 1 ? 's' : ''}, par exemple :</p><ul style="margin:4px 0 8px;padding-left:18px">${r.exemples.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn danger" id="o-dbl-ok">Supprimer les ${r.doublons} doublons</button>`;
     zone.querySelector('#o-dbl-ok').onclick = async b => { b.target.disabled = true; b.target.textContent = 'Suppression…'; const s = await api('outlook/doublons', { supprimer: true }).catch(() => ({ ok: false, message: 'Serveur injoignable' })); zone.textContent = s.ok ? `${s.doublons} doublon${s.doublons > 1 ? 's' : ''} supprimé${s.doublons > 1 ? 's' : ''} (récupérables dans « Éléments supprimés »).` : s.message; };
   });
   $('#o-auto')?.addEventListener('change', async e => { const r = await api('outlook', { auto: e.target.checked }); toast(r.message); await etatServeur(); });

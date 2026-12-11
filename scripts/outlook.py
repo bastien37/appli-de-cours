@@ -164,45 +164,54 @@ def pousser(evenements: list[dict], titre, module_de, prog: dict, dossier) -> st
 
 
 # ---------- doublons dans le calendrier principal ----------
-PS_DOUBLONS = r"""
+PS_LISTER = r"""
 $ol = New-Object -ComObject Outlook.Application
 $cal = $ol.GetNamespace("MAPI").GetDefaultFolder(9)
 $depuis = [datetime]::ParseExact($env:CARNET_DEPUIS, "yyyy-MM-dd'T'HH:mm", [Globalization.CultureInfo]::InvariantCulture)
-$groupes = @{}
-foreach ($it in @($cal.Items)) {
+$out = @(foreach ($it in @($cal.Items)) {
   if ($it.Class -ne 26 -or $it.IsRecurring -or $it.Start -lt $depuis) { continue }
-  $cle = ($it.Subject -replace '\s+', ' ').Trim().ToLower() + '|' + $it.Start.ToString("s") + '|' + $it.End.ToString("s")
-  if (-not $groupes.ContainsKey($cle)) { $groupes[$cle] = New-Object System.Collections.ArrayList }
-  [void]$groupes[$cle].Add($it)
-}
-$doublons = 0; $exemples = @()
-foreach ($g in $groupes.Values) {
-  if ($g.Count -lt 2) { continue }
-  # on garde le plus complet : catégorie, puis lieu, puis le plus ancien
-  $tri = $g | Sort-Object @{e={[int][bool]$_.Categories}; Descending=$true}, @{e={[int][bool]$_.Location}; Descending=$true}, @{e={$_.CreationTime}}
-  $a_suppr = $tri | Select-Object -Skip 1
-  $doublons += @($a_suppr).Count
-  if ($exemples.Count -lt 5) { $exemples += ($tri[0].Subject + " — " + $tri[0].Start.ToString("dd/MM HH:mm") + " (x" + $g.Count + ")") }
-  if ($env:CARNET_MODE -eq "supprimer") { foreach ($x in $a_suppr) { $x.Delete() } }
-}
-@{ doublons = $doublons; exemples = $exemples } | ConvertTo-Json -Compress
+  @{ id = $it.EntryID; subject = $it.Subject; start = @{ dateTime = $it.Start.ToString("s") }; end = @{ dateTime = $it.End.ToString("s") }
+     categories = @(if ($it.Categories) { $it.Categories }); location = @{ displayName = $it.Location }; createdDateTime = $it.CreationTime.ToString("s") }
+})
+Write-Output "MAPI:$($cal.Parent.Name)"
+ConvertTo-Json -InputObject $out -Depth 4 -Compress
+"""
+PS_SUPPRIMER = r"""
+$ns = (New-Object -ComObject Outlook.Application).GetNamespace("MAPI")
+$n = 0
+foreach ($id in (Get-Content -Raw -Encoding UTF8 $env:CARNET_IDS | ConvertFrom-Json)) { $ns.GetItemFromID($id).Delete(); $n++ }
+Write-Output $n
 """
 
 
-def doublons(supprimer: bool, depuis: str) -> dict:
-    """Cherche (ou supprime) les rendez-vous à venir identiques — même titre, début et fin — du calendrier principal.
-    Supprimés = déplacés dans « Éléments supprimés », donc récupérables."""
+def _ps(script: str, env: dict) -> subprocess.CompletedProcess:
+    return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env={**os.environ, **env},
+                          capture_output=True, text=True, timeout=600, encoding="utf-8", errors="replace",
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def doublons(supprimer: bool, depuis: str, regroupe) -> dict:
+    """Outlook classique (même calendrier que le nouvel Outlook s'il est relié au même compte).
+    regroupe(rendez_vous) → groupes, le plus complet en tête ; les autres vont dans « Éléments supprimés »."""
     if sys.platform != "win32":
         return {"ok": False, "message": "Disponible seulement sous Windows avec Outlook classique."}
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_DOUBLONS],
-                           env={**os.environ, "CARNET_MODE": "supprimer" if supprimer else "compter", "CARNET_DEPUIS": depuis},
-                           capture_output=True, text=True, timeout=600, encoding="utf-8", errors="replace",
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        d = json.loads(r.stdout.strip().splitlines()[-1])
+        r = _ps(PS_LISTER, {"CARNET_DEPUIS": depuis})
+        lignes = r.stdout.strip().splitlines()
+        compte = next((l[5:] for l in lignes if l.startswith("MAPI:")), "?")
+        evs = json.loads(lignes[-1]) if lignes and lignes[-1].startswith("[") else None
+        if evs is None:
+            raise ValueError
+        groupes = regroupe(evs)
+        a_suppr = [e["id"] for g in groupes for e in g[1:]]
+        if supprimer and a_suppr:
+            from pathlib import Path
+            f = Path(os.environ.get("TEMP", "/tmp")) / "carnet-doublons.json"
+            f.write_text(json.dumps(a_suppr), encoding="utf-8")
+            _ps(PS_SUPPRIMER, {"CARNET_IDS": str(f)})
     except subprocess.TimeoutExpired:
         return {"ok": False, "message": "Outlook n'a pas répondu à temps : ouvre Outlook puis réessaie."}
-    except (json.JSONDecodeError, IndexError):
-        return {"ok": False, "message": "Échec : Outlook classique est-il installé et ouvert ? " + (r.stderr.strip().splitlines() or [""])[-1][:200]}
-    ex = d.get("exemples") or []
-    return {"ok": True, "doublons": d.get("doublons", 0), "exemples": [ex] if isinstance(ex, str) else ex}
+    except (ValueError, json.JSONDecodeError):
+        return {"ok": False, "message": "Échec : l'Outlook classique est-il configuré avec ton compte ? " + (r.stderr.strip().splitlines() or [""])[-1][:200]}
+    ex = [f"{g[0]['subject']} — {g[0]['start']['dateTime'][8:10]}/{g[0]['start']['dateTime'][5:7]} {g[0]['start']['dateTime'][11:16]} (x{len(g)})" for g in groupes[:5]]
+    return {"ok": True, "doublons": len(a_suppr), "exemples": ex, "compte": compte}

@@ -123,3 +123,11 @@ def test_remplacement_ancienne_version(carnet):
     assert serveur._remplacer_ancien(port) is False             # même version : on garde
     assert serveur._remplacer_ancien(port, version="99") is True  # version différente : arrêté
     assert not serveur._deja_lance(port)
+
+
+def test_retour_microsoft_refuse(carnet):
+    base, serveur, _ = carnet
+    serveur.CONNEXIONS_MS["etat1"] = ("verif", "http://localhost:8000")
+    r = urllib.request.urlopen(base + "/?state=etat1&error=access_denied&error_description=AADSTS53003%3A+blocked")
+    assert r.url.endswith("/#reglages") or r.status == 200
+    assert "bloque" in serveur.COFFRE.reglages()["ms_message"] and "etat1" not in serveur.CONNEXIONS_MS
