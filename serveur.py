@@ -40,6 +40,9 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent
 DATA = RACINE / "data"
 CONF = Path(os.environ.get("CARNET_CONF", Path.home() / ".config" / "carnet-cours"))
+if sys.stdout is None or sys.stderr is None:  # lancé sans console (uvw) : journal dès maintenant, pour voir une erreur d'import
+    CONF.mkdir(parents=True, exist_ok=True)
+    sys.stdout = sys.stderr = open(CONF / "serveur.log", "a", encoding="utf-8", buffering=1)
 sys.path.insert(0, str(RACINE / "scripts"))
 import moodle as mdl  # noqa: E402
 import notifier  # noqa: E402
@@ -368,7 +371,7 @@ def regler_demarrage(actif: bool) -> str:
         return "Le Carnet ne se lancera plus au démarrage de Windows."
     uvw = shutil.which("uvw") or str(Path.home() / ".local" / "bin" / "uvw.exe")
     ps = ("$s=New-Object -ComObject WScript.Shell;$l=$s.CreateShortcut($env:CARNET_LNK);$l.TargetPath=$env:CARNET_UVW;"
-          "$l.Arguments='run --gui-script serveur.py';$l.WorkingDirectory=$env:CARNET_DIR;$l.Save()")
+          "$l.Arguments='run --offline --gui-script serveur.py';$l.WorkingDirectory=$env:CARNET_DIR;$l.Save()")
     import subprocess
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], timeout=20, capture_output=True,
                    env={**os.environ, "CARNET_LNK": str(lnk), "CARNET_UVW": uvw, "CARNET_DIR": str(RACINE)},
@@ -692,9 +695,6 @@ def main():
     args = ap.parse_args()
     url = f"http://localhost:{args.port}"
 
-    if sys.stdout is None or sys.stderr is None:  # lancé sans console (uvw / pythonw)
-        CONF.mkdir(parents=True, exist_ok=True)
-        sys.stdout = sys.stderr = open(CONF / "serveur.log", "a", encoding="utf-8", buffering=1)
     _migrer()
 
     if args.wifi:  # raccourci « Wi-Fi EAE » : pas besoin du serveur

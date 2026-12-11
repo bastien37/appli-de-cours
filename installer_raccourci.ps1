@@ -13,7 +13,8 @@ if (-not (Test-Path $uvw)) {
   exit 1
 }
 
-# Premier lancement : uv télécharge Python et keyring une fois pour toutes
+# Premier lancement : uv télécharge Python et keyring une fois pour toutes (connexion Internet nécessaire ici seulement ;
+# les raccourcis lancent ensuite uv en --offline, ce qui marche aussi derrière le portail Wi-Fi de l'école)
 Write-Host "Préparation de l'environnement (uv)…"
 Push-Location $ici
 & ($uvw -replace 'uvw\.exe$', 'uv.exe') sync --script serveur.py
@@ -21,7 +22,7 @@ Pop-Location
 
 # Lien moodlemobile:// : renvoie le jeton Moodle au Carnet après la connexion Microsoft
 $cle = "HKCU:\Software\Classes\moodlemobile"
-$cmd = "`"$uvw`" run --gui-script `"$ici\serveur.py`" --jeton `"%1`""
+$cmd = "`"$uvw`" run --offline --gui-script `"$ici\serveur.py`" --jeton `"%1`""
 $actuel = (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\moodlemobile\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
 if ($actuel -and $actuel -notmatch 'serveur\.py') {
   Write-Host "Le lien moodlemobile:// est déjà utilisé par une autre application (appli Moodle ?) : je n'y touche pas." -ForegroundColor Yellow
@@ -43,7 +44,7 @@ elseif (Test-Path $auDemarrage) { Remove-Item $auDemarrage; Write-Host "Lancemen
 foreach ($d in $dossiers) {
   $lnk = $shell.CreateShortcut((Join-Path $d "Carnet de cours.lnk"))
   $lnk.TargetPath = $uvw
-  $lnk.Arguments = "run --gui-script serveur.py --ouvrir"
+  $lnk.Arguments = "run --offline --gui-script serveur.py --ouvrir"
   $lnk.WorkingDirectory = $ici
   $lnk.IconLocation = "$env:SystemRoot\System32\shell32.dll,165"
   $lnk.Description = "Ouvre le Carnet de cours et lance la synchronisation WebAurion"
@@ -53,7 +54,7 @@ foreach ($d in $dossiers) {
 # Raccourci « Wi-Fi EAE » : connexion au portail Wi-Fi de l'école en un double-clic
 $wf = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "Wi-Fi EAE.lnk"))
 $wf.TargetPath = $uvw
-$wf.Arguments = "run --gui-script serveur.py --wifi"
+$wf.Arguments = "run --offline --gui-script serveur.py --wifi"
 $wf.WorkingDirectory = $ici
 $wf.IconLocation = "$env:SystemRoot\System32\shell32.dll,17"
 $wf.Description = "Se connecter au Wi-Fi de l'école"

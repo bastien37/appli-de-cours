@@ -12,4 +12,4 @@ echo puis relance ce fichier.
 pause
 exit /b 1
 :lancer
-start "" "%UVW%" run --gui-script serveur.py --ouvrir
+start "" "%UVW%" run --offline --gui-script serveur.py --ouvrir
