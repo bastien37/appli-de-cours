@@ -174,6 +174,9 @@ $out = @(foreach ($it in @($cal.Items)) {
      categories = @(if ($it.Categories) { $it.Categories }); location = @{ displayName = $it.Location }; createdDateTime = $it.CreationTime.ToString("s") }
 })
 Write-Output "MAPI:$($cal.Parent.Name)"
+# relevé de diagnostic : tous les calendriers de tous les comptes, avec leur nombre d'éléments
+foreach ($st in $ol.Session.Stores) { try { $racine = $st.GetDefaultFolder(9) } catch { continue }
+  foreach ($c in @($racine) + @($racine.Folders)) { Write-Output ("CAL:" + $st.DisplayName + " › " + $c.Name + " (" + $c.Items.Count + ")") } }
 ConvertTo-Json -InputObject $out -Depth 4 -Compress
 """
 PS_SUPPRIMER = r"""
@@ -202,6 +205,13 @@ def nettoyer(supprimer: bool, depuis: str, choisir) -> dict:
         evs = json.loads(lignes[-1]) if lignes and lignes[-1].startswith("[") else None
         if evs is None:
             raise ValueError
+        print(f"[outlook] calendrier analysé : {compte} · {len(evs)} rendez-vous à venir", flush=True)
+        for l in lignes:
+            if l.startswith("CAL:"):
+                print("[outlook]   " + l[4:], flush=True)
+        for e in sorted(evs, key=lambda e: e["start"]["dateTime"])[:60]:  # les prochains, pour comprendre un résultat vide
+            print(f"[outlook]   {e['start']['dateTime'][:16]}-{e['end']['dateTime'][11:16]} | {e.get('subject')} | "
+                  f"cat={e.get('categories')} | lieu={(e.get('location') or {}).get('displayName')}", flush=True)
         cibles, ex = choisir(evs)
         a_suppr = [e["id"] for e in cibles]
         if supprimer and a_suppr:
