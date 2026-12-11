@@ -167,7 +167,7 @@ def pousser(evenements: list[dict], titre, module_de, prog: dict, dossier) -> st
 PS_DOUBLONS = r"""
 $ol = New-Object -ComObject Outlook.Application
 $cal = $ol.GetNamespace("MAPI").GetDefaultFolder(9)
-$depuis = [datetime]::ParseExact($env:CARNET_DEPUIS, "yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+$depuis = [datetime]::ParseExact($env:CARNET_DEPUIS, "yyyy-MM-dd'T'HH:mm", [Globalization.CultureInfo]::InvariantCulture)
 $groupes = @{}
 foreach ($it in @($cal.Items)) {
   if ($it.Class -ne 26 -or $it.IsRecurring -or $it.Start -lt $depuis) { continue }
@@ -190,7 +190,7 @@ foreach ($g in $groupes.Values) {
 
 
 def doublons(supprimer: bool, depuis: str) -> dict:
-    """Cherche (ou supprime) les rendez-vous identiques — même titre, début et fin — du calendrier principal.
+    """Cherche (ou supprime) les rendez-vous à venir identiques — même titre, début et fin — du calendrier principal.
     Supprimés = déplacés dans « Éléments supprimés », donc récupérables."""
     if sys.platform != "win32":
         return {"ok": False, "message": "Disponible seulement sous Windows avec Outlook classique."}

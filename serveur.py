@@ -609,8 +609,8 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             sy.marquer_vues(corps.get("ids"))
             return self._json(200, {"ok": True})
         if chemin == "/api/outlook/doublons":
-            debut = (dt.date.today() - dt.timedelta(days=60)).isoformat()
-            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), debut))
+            # seulement les rendez-vous à venir
+            return self._json(200, outlook.doublons(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M")))
         if chemin == "/api/outlook":
             if "auto" in corps:
                 COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))

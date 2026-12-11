@@ -626,7 +626,7 @@ function outlookCard(){
     <p class="small">Le Carnet écrit tes séances dans un calendrier <b>« Carnet de cours »</b> d'Outlook classique : lieu, une couleur par matière, <b style="color:var(--red)">rouge pour tous les contrôles</b> et rappel la veille.</p>
     ${SRV.windows ? `<div class="row" style="margin:8px 0"><button class="btn primary" id="o-push">Envoyer le planning dans Outlook</button></div>
     <label class="row" style="color:var(--ink);margin:0"><input type="checkbox" id="o-auto" ${SRV.outlook_auto ? 'checked' : ''}> Mettre à jour Outlook après chaque synchro</label>` : '<p class="small muted">Disponible sous Windows avec Outlook classique.</p>'}
-    ${SRV.windows ? `<h3 style="margin:16px 0 6px">Doublons</h3><p class="small muted" style="margin:0 0 8px">Rendez-vous identiques (même titre, même début, même fin) dans ton calendrier principal, depuis 2 mois. Un seul exemplaire est gardé ; les autres vont dans « Éléments supprimés ».</p>
+    ${SRV.windows ? `<h3 style="margin:16px 0 6px">Doublons</h3><p class="small muted" style="margin:0 0 8px">Rendez-vous <b>à venir</b> identiques (même titre, même début, même fin) dans ton calendrier principal. Le passé n'est pas touché. Un seul exemplaire est gardé ; les autres vont dans « Éléments supprimés ».</p>
     <div class="row"><button class="btn" id="o-dbl">Chercher les doublons</button></div><div id="o-dbl-res" class="small" style="margin-top:8px"></div>` : ''}
     <p class="small muted">Si tu t'étais abonné au lien <code>planning.ics</code>, supprime cet abonnement dans Outlook (clic droit sur le calendrier › Supprimer) pour éviter les doublons.</p></section>`;
 }
