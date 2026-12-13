@@ -168,14 +168,15 @@ PS_LISTER = r"""
 $ol = New-Object -ComObject Outlook.Application
 $cal = $ol.GetNamespace("MAPI").GetDefaultFolder(9)
 $depuis = [datetime]::ParseExact($env:CARNET_DEPUIS, "yyyy-MM-dd'T'HH:mm", [Globalization.CultureInfo]::InvariantCulture)
-# une catégorie sans couleur (ex. « Aurion », posée par l'école) ne compte pas comme une couleur
+# « Aurion » (posée par la synchro de l'école, affichée en gris) et les catégories sans couleur ne comptent pas
 $couleur = @{}; foreach ($c in $ol.Session.Categories) { $couleur[$c.Name] = $c.Color }
 $out = @(foreach ($it in @($cal.Items)) {
   if ($it.Class -ne 26 -or $it.IsRecurring -or $it.Start -lt $depuis) { continue }
   @{ id = $it.EntryID; subject = $it.Subject; start = @{ dateTime = $it.Start.ToString("s") }; end = @{ dateTime = $it.End.ToString("s") }
-     categories = @(if ($it.Categories) { $it.Categories -split '\s*[;,]\s*' | Where-Object { $couleur.ContainsKey($_) -and $couleur[$_] -gt 0 } }); location = @{ displayName = $it.Location }; createdDateTime = $it.CreationTime.ToString("s") }
+     categories = @(if ($it.Categories) { $it.Categories -split '\s*[;,]\s*' | Where-Object { $_ -ne 'Aurion' -and $couleur.ContainsKey($_) -and $couleur[$_] -gt 0 } }); location = @{ displayName = $it.Location }; createdDateTime = $it.CreationTime.ToString("s") }
 })
 Write-Output "MAPI:$($cal.Parent.Name)"
+Write-Output "CAL:couleur de la catégorie Aurion = $($couleur['Aurion'])"
 # relevé de diagnostic : tous les calendriers de tous les comptes, avec leur nombre d'éléments
 foreach ($st in $ol.Session.Stores) { try { $racine = $st.GetDefaultFolder(9) } catch { continue }
   foreach ($c in @($racine) + @($racine.Folders)) { Write-Output ("CAL:" + $st.DisplayName + " › " + $c.Name + " (" + $c.Items.Count + ")") } }
