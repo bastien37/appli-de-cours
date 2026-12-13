@@ -57,7 +57,7 @@ try:
 except Exception:  # pragma: no cover
     keyring = None
 
-VERSION = "15"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
+VERSION = "16"  # change à chaque évolution du serveur : un double-clic remplace l'ancien serveur encore lancé
 SERVICE = "carnet-cours"
 INTERVALLE_MIN = 30
 WEBAURION = "https://webaurion.ecole-air.fr"
@@ -613,9 +613,8 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             return self._json(200, outlook.nettoyer(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"),
                                                     outlook.choix_doublons(regle.doublons)))
         if chemin == "/api/outlook/sans-couleur":
-            creneaux = {(e["debut"], e["fin"]) for e in sy.lire("planning.json", {"evenements": []})["evenements"]}
             return self._json(200, outlook.nettoyer(bool(corps.get("supprimer")), dt.datetime.now().strftime("%Y-%m-%dT%H:%M"),
-                                                    outlook.choix_sans_couleur(creneaux)))
+                                                    outlook.choix_sans_couleur()))
         if chemin == "/api/outlook":
             if "auto" in corps:
                 COFFRE.maj_reglages(outlook_auto=bool(corps["auto"]))

@@ -168,10 +168,12 @@ PS_LISTER = r"""
 $ol = New-Object -ComObject Outlook.Application
 $cal = $ol.GetNamespace("MAPI").GetDefaultFolder(9)
 $depuis = [datetime]::ParseExact($env:CARNET_DEPUIS, "yyyy-MM-dd'T'HH:mm", [Globalization.CultureInfo]::InvariantCulture)
+# une catégorie sans couleur (ex. « Aurion », posée par l'école) ne compte pas comme une couleur
+$couleur = @{}; foreach ($c in $ol.Session.Categories) { $couleur[$c.Name] = $c.Color }
 $out = @(foreach ($it in @($cal.Items)) {
   if ($it.Class -ne 26 -or $it.IsRecurring -or $it.Start -lt $depuis) { continue }
   @{ id = $it.EntryID; subject = $it.Subject; start = @{ dateTime = $it.Start.ToString("s") }; end = @{ dateTime = $it.End.ToString("s") }
-     categories = @(if ($it.Categories) { $it.Categories }); location = @{ displayName = $it.Location }; createdDateTime = $it.CreationTime.ToString("s") }
+     categories = @(if ($it.Categories) { $it.Categories -split '\s*[;,]\s*' | Where-Object { $couleur.ContainsKey($_) -and $couleur[$_] -gt 0 } }); location = @{ displayName = $it.Location }; createdDateTime = $it.CreationTime.ToString("s") }
 })
 Write-Output "MAPI:$($cal.Parent.Name)"
 # relevé de diagnostic : tous les calendriers de tous les comptes, avec leur nombre d'éléments
@@ -238,13 +240,13 @@ def choix_doublons(regroupe):
     return f
 
 
-def choix_sans_couleur(creneaux: set[tuple[str, str]]):
-    """Cours sans catégorie : sur un créneau du planning WebAurion, ou doublant un rendez-vous coloré au même créneau
-    (titres différents, ex. « Electronique sur systèmes embarqués » gris et « Systèmes embarqués » coloré).
-    Les rendez-vous perso, sur aucun de ces créneaux, ne sont pas touchés."""
+def choix_sans_couleur():
+    """Rendez-vous sans couleur qui doublent un rendez-vous coloré au même créneau (titres différents, ex.
+    « Electronique sur systèmes embarqués » gris et « Systèmes embarqués » coloré). Un cours qui n'existe qu'en gris
+    est gardé, tout comme les rendez-vous perso."""
     def f(evs):
         cle = lambda e: (e["start"]["dateTime"][:16], e["end"]["dateTime"][:16])  # noqa: E731
         colores = {cle(e) for e in evs if e.get("categories")}
-        c = [e for e in evs if not e.get("categories") and (cle(e) in creneaux or cle(e) in colores)]
+        c = [e for e in evs if not e.get("categories") and cle(e) in colores]
         return c, [f"{e['subject']} — {_quand(e)}" for e in c[:5]]
     return f
